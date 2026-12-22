@@ -179,10 +179,19 @@ export function renderQuiz(main, param) {
 // ============================================================================
 // 单题核心渲染器（供题库与错题重练复用）
 // ============================================================================
+function visualExplainHtml(q, show) {
+  if (!show || !q.explainDiagram) return '';
+  return `<div class="q-visual-explain">
+    <div class="qve-head"><span>🎨 图形可视化解析</span><span class="tag tag-blue">一看就懂</span></div>
+    ${q.explainDiagram}
+  </div>`;
+}
+
 function renderQuestionBody(q, st, subj) {
   const hl = (txt) => highlightContent(txt, subj.highlightKind);
   const typeLabel = subj.quizTypes[q.type] || q.type;
-  const head = `<div class="q-meta"><span class="tag tag-blue">${escapeHtml(typeLabel)}</span><span class="tag tag-soft">${escapeHtml(qGroupTag(q))}</span></div>`;
+  const head = `<div class="q-meta"><span class="tag tag-blue">${escapeHtml(typeLabel)}</span><span class="tag tag-soft">${escapeHtml(qGroupTag(q))}</span>${q.explainDiagram ? '<span class="tag tag-green">🎨 含图解</span>' : ''}</div>`;
+  const diag = visualExplainHtml(q, !!(st.done || st.revealed));
 
   if (q.type === 'tf' || q.type === 'mc') {
     const choices = q.type === 'tf' ? [[true, '对 ✓'], [false, '错 ✗']] : q.options.map((o, i) => [i, o]);
@@ -198,7 +207,8 @@ function renderQuestionBody(q, st, subj) {
             }
             return `<button type="button" class="duo-choice ${cls}" data-v="${v}" ${st.done ? 'disabled' : ''}>${escapeHtml(l)}</button>`;
           }).join('')}
-        </div>`;
+        </div>`
+      + diag;
   }
 
   if (q.type === 'fill') {
@@ -207,7 +217,8 @@ function renderQuestionBody(q, st, subj) {
       return head
         + `<h2 class="slide-q">${escapeHtml(q.q)}</h2>`
         + `<div class="code-card"><pre class="cc-body"><code>${parts.map((p, i) => hl(p) + (i < parts.length - 1
-            ? `<input type="text" class="slot-input ${st.fillRes ? (st.fillRes[i] ? 'ok' : 'bad') : ''}" data-fi="${i}" value="${escapeHtml((st.fillVals || [])[i] || '')}" size="11" placeholder="(${i + 1})" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />` : '')).join('')}</code></pre></div>`;
+            ? `<input type="text" class="slot-input ${st.fillRes ? (st.fillRes[i] ? 'ok' : 'bad') : ''}" data-fi="${i}" value="${escapeHtml((st.fillVals || [])[i] || '')}" size="11" placeholder="(${i + 1})" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />` : '')).join('')}</code></pre></div>`
+        + diag;
     }
 
     const parts = q.q.split(/_{3,}/);
@@ -222,7 +233,8 @@ function renderQuestionBody(q, st, subj) {
       + `<div class="fill-sentence-card">${sentenceHtml}</div>`
       + (st.done || st.revealed
           ? `<div class="fill-ans-box"><b>标准答案：</b>${escapeHtml(q.answerText || (q.blanks || []).map(b => b.answers[0]).join('；'))}${q.explain ? `<div style="margin-top:6px;color:var(--ink-body);font-size:0.86rem;">${escapeHtml(q.explain)}</div>` : ''}</div>`
-          : `<p class="slide-hint" style="margin-top:6px;">共 ${blankCount} 空，可填数值、符号或关键词；也可点「看答案」自评。</p>`);
+          : `<p class="slide-hint" style="margin-top:6px;">共 ${blankCount} 空，可填数值、符号或关键词；也可点「看答案」自评。</p>`)
+      + diag;
   }
 
   // read / short / think / code
@@ -232,7 +244,8 @@ function renderQuestionBody(q, st, subj) {
     + (q.code ? `<div class="code-card"><pre class="cc-body"><code>${hl(q.code)}</code></pre></div>` : '')
     + (st.revealed ? `<div class="recall-ans-card"><div class="ra-label">参考答案与解析</div>
         ${isCode ? `<div class="code-card"><pre class="cc-body"><code>${hl(q.answerText)}</code></pre></div>` : `<pre class="ans-plain">${escapeHtml(q.answerText)}</pre>`}
-        ${q.explain ? `<p class="ra-exp">${escapeHtml(q.explain)}</p>` : ''}</div>` : '');
+        ${q.explain ? `<p class="ra-exp">${escapeHtml(q.explain)}</p>` : ''}</div>` : '')
+    + diag;
 }
 
 // ============================================================================
@@ -714,6 +727,7 @@ function renderMock(main) {
                 <p class="rev-bad">你的答案：${mine === undefined ? '未作答' : escapeHtml(lab(mine))}</p>
                 <p class="rev-ok">正确答案：${escapeHtml(lab(q.answer))}</p>
                 <p class="ra-exp">${escapeHtml(q.explain || '')}</p>
+                ${q.explainDiagram ? `<div style="margin-top:10px">${q.explainDiagram}</div>` : ''}
               </div>`;
             }).join('')}
           </div></div>

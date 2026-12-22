@@ -1,8 +1,13 @@
 // ============================================================================
 // subjects/discrete/data-chapters.js
 // 严格对应《离散数学（第2版）》（屈婉玲、耿素云、张立昂，高等教育出版社，ISBN 978-7-04-041908-5）
-// 全书 6 大部分 × 19 章完整知识点、章节小结、可视化图解、经典例题与课后重点
+// 全书 6 大部分 × 19 章完整知识点、章节小结、10 张原创可视化图解、经典例题与课后重点
 // ============================================================================
+import {
+  SVG_VENN_OPS, SVG_FUNC_MAPS, SVG_FUNC_COMP, SVG_HASSE_D12,
+  SVG_GROUP_COSET, SVG_LATTICE_M5_N5, SVG_GRAPH_RAMSEY,
+  SVG_EULER_HAMILTON, SVG_HUFFMAN_4, SVG_PLANAR_TRIO, SVG_BIPARTITE_COLOR
+} from './diagrams.js';
 
 export const CHAPTERS = [
   // ==========================================================================
@@ -242,6 +247,8 @@ export const CHAPTERS = [
           { tags: ['必考'], html: '<strong>容斥原理（包含排斥原理，6.3）</strong>：三集合公式 <code>|A∪B∪C| = |A|+|B|+|C| − |A∩B| − |A∩C| − |B∩C| + |A∩B∩C|</code>（奇加偶减！），求“都不满足”用全集 <code>|S| − |A∪B∪C|</code>。' },
           { tags: ['必备'], html: '<strong>集合恒等式（6.4）</strong>：与命题等值式一一对应（<code>∪↔∨, ∩↔∧, ~↔¬, E↔1, ∅↔0</code>），特别注意相对补 <code>A − B = A ∩ ~B</code>，以及 <code>A ⊆ B ⇔ A∩B=A ⇔ A∪B=B ⇔ A−B=∅</code>。' }
         ],
+        diagramTitle: '图解：对称差 A⊕B 与二圆容斥文氏图',
+        diagramHtml: SVG_VENN_OPS,
         tableTitle: '集合运算与逻辑联结词对应速查',
         table: {
           headers: ['集合运算', '定义方式', '关键性质 / 考场提醒'],
@@ -286,29 +293,7 @@ export const CHAPTERS = [
           { tags: ['必考'], html: '<strong>等价关系与偏序（7.6–7.7）</strong>：<strong>等价关系</strong> = 自反 + 对称 + 传递，与集合的<strong>划分</strong>一一对应（商集 <code>A/R</code>）；<strong>偏序关系 ≼</strong> = 自反 + <strong>反对称</strong> + 传递，用<strong>哈斯图</strong>（消自环、消传递边、由下到上画）直观表示。' }
         ],
         diagramTitle: '图解：整除偏序 ⟨D₁₂, |⟩ 的哈斯图与 8 特殊元素',
-        diagramHtml: `<div class="dm-svg-card">
-          <svg viewBox="0 0 360 210" role="img" aria-label="D12整除关系哈斯图">
-            <rect width="360" height="210" rx="14" fill="#18252E"/>
-            <line x1="180" y1="36" x2="118" y2="86" stroke="#5CCBFF" stroke-width="2.5"/>
-            <line x1="180" y1="36" x2="242" y2="86" stroke="#5CCBFF" stroke-width="2.5"/>
-            <line x1="118" y1="86" x2="118" y2="136" stroke="#5CCBFF" stroke-width="2.5"/>
-            <line x1="242" y1="86" x2="118" y2="136" stroke="#5CCBFF" stroke-width="2.5"/>
-            <line x1="242" y1="86" x2="242" y2="136" stroke="#5CCBFF" stroke-width="2.5"/>
-            <line x1="118" y1="136" x2="180" y2="178" stroke="#5CCBFF" stroke-width="2.5"/>
-            <line x1="242" y1="136" x2="180" y2="178" stroke="#5CCBFF" stroke-width="2.5"/>
-            <circle cx="180" cy="36" r="16" fill="#FFC800"/><text x="180" y="41" text-anchor="middle" fill="#18252E" font-weight="900" font-size="13">12</text>
-            <circle cx="118" cy="86" r="15" fill="#1CB0F6"/><text x="118" y="91" text-anchor="middle" fill="#FFF" font-weight="900" font-size="13">4</text>
-            <circle cx="242" cy="86" r="15" fill="#1CB0F6"/><text x="242" y="91" text-anchor="middle" fill="#FFF" font-weight="900" font-size="13">6</text>
-            <circle cx="118" cy="136" r="15" fill="#58CC02"/><text x="118" y="141" text-anchor="middle" fill="#FFF" font-weight="900" font-size="13">2</text>
-            <circle cx="242" cy="136" r="15" fill="#58CC02"/><text x="242" y="141" text-anchor="middle" fill="#FFF" font-weight="900" font-size="13">3</text>
-            <circle cx="180" cy="178" r="16" fill="#FF4B4B"/><text x="180" y="183" text-anchor="middle" fill="#FFF" font-weight="900" font-size="13">1</text>
-            <text x="270" y="40" fill="#FFD84D" font-size="10.5" font-weight="700">最大/极大: 12</text>
-            <text x="270" y="182" fill="#FF8E8E" font-size="10.5" font-weight="700">最小/极小: 1</text>
-            <text x="12" y="106" fill="#8BE9B5" font-size="10.5" font-weight="700">子集 B={2,3}:</text>
-            <text x="12" y="124" fill="#C9DAE4" font-size="10">上界={6,12}</text>
-            <text x="12" y="140" fill="#C9DAE4" font-size="10">LUB=6 · GLB=1</text>
-          </svg>
-        </div>`,
+        diagramHtml: SVG_HASSE_D12,
         tableTitle: '哈斯图 8 个特殊元素速分口诀（子集 B ⊆ A）',
         table: {
           headers: ['概念', '在 B 内部还是全集 A 找', '直观判定方法'],
@@ -345,6 +330,8 @@ export const CHAPTERS = [
           { tags: ['必考'], html: '<strong>反函数存在条件</strong>：函数 f: A→B 存在反函数 <code>f⁻¹</code>（也是函数）⇔ f 是<strong>双射</strong>（既是单射又是满射），且 <code>(g◦f)⁻¹ = f⁻¹ ◦ g⁻¹</code>（脱鞋脱袜倒序！）。' },
           { tags: ['必备'], html: '<strong>集合基数（8.3）</strong>：与自然数集 N 等势的叫<strong>可数无限集</strong>（基数 <code>ℵ₀</code>）：<code>N, Z, Q, N×N</code> 都是可数的！实数集 <code>R</code> 和 <code>(0,1)</code> 不可数（基数 <code>ℵ = 2^ℵ₀</code>，康托尔对角线法证明）。任何集合 <code>|A| &lt; |P(A)|</code>（康托尔定理）。' }
         ],
+        diagramTitle: '图解：单射、满射与双射箭头映射一眼对比',
+        diagramHtml: SVG_FUNC_MAPS,
         tableTitle: '单射、满射、双射对比与复合口诀',
         table: {
           headers: ['性质', '通俗含义（一夫一妻比喻）', '复合反推（若 g◦f 具备）'],
@@ -365,7 +352,8 @@ export const CHAPTERS = [
           q: '（课本习题 8 经典）设 f: A→B，g: B→C，若复合函数 g◦f 是满射，则必有（ ）。',
           options: ['A. f 是满射', 'B. g 是满射', 'C. f 是单射', 'D. g 是单射'],
           answer: 1,
-          explain: '口诀“单看内，满看外”：g◦f 把 A 经过 f 再经 g 铺满整个 C，那么外层 g 的值域必定覆盖整个 C，故 g 必满射（f 未必满射）。'
+          explain: '口诀“单看内，满看外”：g◦f 把 A 经过 f 再经 g 铺满整个 C，那么外层 g 的值域必定覆盖整个 C，故 g 必满射（f 未必满射）。',
+          explainDiagram: SVG_FUNC_COMP
         }
       }
     ]
@@ -425,6 +413,8 @@ export const CHAPTERS = [
           { tags: ['必考'], html: '<strong>循环群生成元计数（10.3）</strong>：n 阶循环群 <code>Zₙ = ⟨{0,1,…,n−1}, ⊕ₙ⟩</code> 的生成元恰为与 n 互素的数，共有 <strong><code>φ(n)</code></strong> 个！任意 d | n 时，<code>Zₙ</code> 有且仅有<strong>唯一一个 d 阶子群</strong>；无限循环群 <code>⟨Z,+⟩</code> 只有 2 个生成元（<code>1</code> 和 <code>−1</code>）。' },
           { tags: ['必备'], html: '<strong>环与域（10.4）</strong>：环 <code>⟨R,+,·⟩</code> 要求 <code>⟨R,+⟩</code> 是阿贝尔群、<code>⟨R,·⟩</code> 是半群、乘法对加法可分配。若非零元对乘法还构成阿贝尔群且无零因子，就是<strong>域</strong>（如 Q, R, C, <code>Zₚ</code> 当 p 为素数！）。' }
         ],
+        diagramTitle: '图解：循环群时钟模型与拉格朗日陪集切块',
+        diagramHtml: SVG_GROUP_COSET,
         tableTitle: '常见代数结构满足公理一览',
         table: {
           headers: ['结构', '封闭 + 结合', '单位元 e', '每个元素有逆元', '经典例子'],
@@ -446,7 +436,8 @@ export const CHAPTERS = [
           q: '（课本习题 10 经典）在模 10 加法群 ⟨Z₁₀, ⊕₁₀⟩ 中，生成元共有多少个，且元素 6 的阶是多少？（ ）',
           options: ['A. 4 个；阶为 5', 'B. 4 个；阶为 10', 'C. 5 个；阶为 5', 'D. 2 个；阶为 2'],
           answer: 0,
-          explain: '与 10 互素的数有 1,3,7,9 共 φ(10)=4 个生成元；|6| = 10 / gcd(10, 6) = 10 / 2 = 5（6→2→8→4→0）。'
+          explain: '与 10 互素的数有 1,3,7,9 共 φ(10)=4 个生成元；|6| = 10 / gcd(10, 6) = 10 / 2 = 5（6→2→8→4→0）。',
+          explainDiagram: SVG_GROUP_COSET
         }
       },
       {
@@ -461,32 +452,7 @@ export const CHAPTERS = [
           { tags: ['必考'], html: '<strong>整除格 Dₙ 什么时候是布尔代数？</strong>：<code>⟨Dₙ, |⟩</code> 永远是分配格；它是布尔代数 ⇔ <strong>n 不含任何平方素因子</strong>（即 n 是若干不同素数的乘积，如 D₆=2×3, D₃₀=2×3×5 是布尔代数；D₁₂=2²×3 不是！）。' }
         ],
         diagramTitle: '图解：破坏分配律的两大“罪魁祸首” M₅（钻石格）与 N₅（五角格）',
-        diagramHtml: `<div class="dm-svg-card">
-          <svg viewBox="0 0 360 170" role="img" aria-label="钻石格M5与五角格N5">
-            <rect width="360" height="170" rx="14" fill="#18252E"/>
-            <!-- M5 Diamond -->
-            <text x="92" y="22" text-anchor="middle" fill="#FFD84D" font-size="12" font-weight="800">钻石格 M₅（非分配）</text>
-            <line x1="92" y1="38" x2="42" y2="85" stroke="#5CCBFF" stroke-width="2.2"/>
-            <line x1="92" y1="38" x2="92" y2="85" stroke="#5CCBFF" stroke-width="2.2"/>
-            <line x1="92" y1="38" x2="142" y2="85" stroke="#5CCBFF" stroke-width="2.2"/>
-            <line x1="42" y1="85" x2="92" y2="134" stroke="#5CCBFF" stroke-width="2.2"/>
-            <line x1="92" y1="85" x2="92" y2="134" stroke="#5CCBFF" stroke-width="2.2"/>
-            <line x1="142" y1="85" x2="92" y2="134" stroke="#5CCBFF" stroke-width="2.2"/>
-            <circle cx="92" cy="38" r="8" fill="#FFC800"/><circle cx="42" cy="85" r="8" fill="#1CB0F6"/><circle cx="92" cy="85" r="8" fill="#1CB0F6"/><circle cx="142" cy="85" r="8" fill="#1CB0F6"/><circle cx="92" cy="134" r="8" fill="#FF4B4B"/>
-            <text x="92" y="158" text-anchor="middle" fill="#C9DAE4" font-size="10.5">a 有两个补元 b, c（不唯一）</text>
-            <!-- Divider -->
-            <line x1="184" y1="24" x2="184" y2="152" stroke="#2C3F4A" stroke-dasharray="4 4"/>
-            <!-- N5 Pentagon -->
-            <text x="272" y="22" text-anchor="middle" fill="#FF8E8E" font-size="12" font-weight="800">五角格 N₅（非分配）</text>
-            <line x1="272" y1="38" x2="226" y2="85" stroke="#FF7A7A" stroke-width="2.2"/>
-            <line x1="272" y1="38" x2="316" y2="66" stroke="#FF7A7A" stroke-width="2.2"/>
-            <line x1="316" y1="66" x2="316" y2="106" stroke="#FF7A7A" stroke-width="2.2"/>
-            <line x1="226" y1="85" x2="272" y2="134" stroke="#FF7A7A" stroke-width="2.2"/>
-            <line x1="316" y1="106" x2="272" y2="134" stroke="#FF7A7A" stroke-width="2.2"/>
-            <circle cx="272" cy="38" r="8" fill="#FFC800"/><circle cx="226" cy="85" r="8" fill="#58CC02"/><circle cx="316" cy="66" r="8" fill="#58CC02"/><circle cx="316" cy="106" r="8" fill="#58CC02"/><circle cx="272" cy="134" r="8" fill="#FF4B4B"/>
-            <text x="272" y="158" text-anchor="middle" fill="#C9DAE4" font-size="10.5">一边 1 节点、一边 2 节点</text>
-          </svg>
-        </div>`,
+        diagramHtml: SVG_LATTICE_M5_N5,
         formulaTitle: '课本经典例题 · 判定 D₁₂ 与 D₃₀ 是否为布尔代数',
         formulaCard: `【D₁₂ = {1,2,3,4,6,12}】：12 = 2²×3 含平方因子 2²，且 |D₁₂|=6 不是 2ⁿ！
   元素 2 的补元需满足 gcd(2,y)=1 且 lcm(2,y)=12，不存在这样的 y ⇒ 不是有补格，非布尔代数！
@@ -606,6 +572,8 @@ export const CHAPTERS = [
           { tags: ['必考'], html: '<strong>通路/回路与连通性（14.2–14.3）</strong>：边不重 = <strong>简单通路（迹）</strong>；点不重 = <strong>初级通路（路径）</strong>。有向图强弱阶梯：<strong>强连通</strong>（互达）⇒ <strong>单向连通</strong>（至少单方向达）⇒ <strong>弱连通</strong>（底图连通）。' },
           { tags: ['必考'], html: '<strong>图的矩阵表示（14.4）</strong>：邻接矩阵 <code>A</code> 的 l 次幂 <strong><code>Aˡ</code> 中 <code>(i, j)</code> 元素恰好等于从 vᵢ 到 vⱼ 长度为 l 的通路条数</strong>！对角线元素 <code>(i,i)</code> 是长度为 l 的回路条数。可达矩阵 <code>P</code> 可由 <code>I ∨ A ∨ A² ∨ … ∨ Aⁿ⁻¹</code> 求得。' }
         ],
+        diagramTitle: '图解：割点、桥、握手定理与拉姆齐 R(3,3)=6',
+        diagramHtml: SVG_GRAPH_RAMSEY,
         tableTitle: '无向图与有向图核心不变量对照',
         table: {
           headers: ['概念', '无向图', '有向图'],
@@ -641,6 +609,8 @@ export const CHAPTERS = [
           { tags: ['必考'], html: '<strong>哈密顿图判定（15.2 走遍所有城市！）</strong>：<strong>必要条件</strong>：删去任意非空点集 <code>V₁</code> 后，剩余连通分支数 <strong><code>p(G − V₁) ≤ |V₁|</code></strong>（常用来<strong>证明非哈密顿图</strong>！）；<strong>充分条件（Ore / Dirac）</strong>：<code>n ≥ 3</code> 时若任意不相邻两点 <code>d(u)+d(v) ≥ n</code>（或所有点 <code>d(v) ≥ n/2</code>），则必为哈密顿图！' },
           { tags: ['必备'], html: '<strong>三大经典应用（15.3）</strong>：<strong>最短路</strong>（Dijkstra 算法，非负权）；<strong>中国邮递员问题</strong>（添最少重复边把奇度点两两配对变成欧拉图）；<strong>货郎担问题 TSP</strong>（求带权最小哈密顿回路，NP 难）。' }
         ],
+        diagramTitle: '图解：蝴蝶结图（欧拉非哈密顿）与 C₆（Dirac 仅充分）',
+        diagramHtml: SVG_EULER_HAMILTON,
         tableTitle: '欧拉图 vs 哈密顿图终极对照表',
         table: {
           headers: ['对比维度', '欧拉图（一笔画走边）', '哈密顿图（旅游走点）'],
@@ -661,7 +631,8 @@ export const CHAPTERS = [
           q: '（课本习题 15 经典）下列完全二部图 K_{r,s} 中，既是欧拉图又是哈密顿图的是（ ）。',
           options: ['A. K_{2,3}', 'B. K_{3,3}', 'C. K_{4,4}', 'D. K_{2,4}'],
           answer: 2,
-          explain: '欧拉图要求 r, s 均为偶数；哈密顿图要求 r = s ≥ 2。两者同时满足必为 r = s ≥ 2 且为偶数，故 K_{4,4}！'
+          explain: '欧拉图要求 r, s 均为偶数；哈密顿图要求 r = s ≥ 2。两者同时满足必为 r = s ≥ 2 且为偶数，故 K_{4,4}！',
+          explainDiagram: SVG_EULER_HAMILTON
         }
       },
       {
@@ -676,27 +647,7 @@ export const CHAPTERS = [
           { tags: ['必考'], html: '<strong>最优二元树 / 哈夫曼树（16.3 压轴大题！）</strong>：每次选<strong>权值最小的两个节点</strong>合并成新节点（权为两者之和），重复直至合成 1 棵树。带权路径长度 <strong><code>WPL = ∑ wᵢ · lᵢ</code></strong>（也等于所有<strong>非叶分支节点权值之和</strong>！），左 0 右 1 即得最优<strong>前缀码</strong>。' }
         ],
         diagramTitle: '图解：权集 {2, 3, 5, 7} 的哈夫曼树与前缀编码',
-        diagramHtml: `<div class="dm-svg-card">
-          <svg viewBox="0 0 360 190" role="img" aria-label="哈夫曼树示例">
-            <rect width="360" height="190" rx="14" fill="#18252E"/>
-            <line x1="180" y1="30" x2="115" y2="75" stroke="#5CCBFF" stroke-width="2.4"/><text x="138" y="48" fill="#8BE9B5" font-size="11" font-weight="800">0</text>
-            <line x1="180" y1="30" x2="245" y2="75" stroke="#5CCBFF" stroke-width="2.4"/><text x="220" y="48" fill="#FFD84D" font-size="11" font-weight="800">1</text>
-            <line x1="245" y1="75" x2="195" y2="120" stroke="#5CCBFF" stroke-width="2.4"/><text x="210" y="95" fill="#8BE9B5" font-size="11" font-weight="800">0</text>
-            <line x1="245" y1="75" x2="295" y2="120" stroke="#5CCBFF" stroke-width="2.4"/><text x="278" y="95" fill="#FFD84D" font-size="11" font-weight="800">1</text>
-            <line x1="195" y1="120" x2="158" y2="162" stroke="#5CCBFF" stroke-width="2.4"/><text x="168" y="142" fill="#8BE9B5" font-size="11" font-weight="800">0</text>
-            <line x1="195" y1="120" x2="232" y2="162" stroke="#5CCBFF" stroke-width="2.4"/><text x="222" y="142" fill="#FFD84D" font-size="11" font-weight="800">1</text>
-            <circle cx="180" cy="30" r="14" fill="#3C5361" stroke="#5CCBFF" stroke-width="2"/><text x="180" y="34" text-anchor="middle" fill="#FFF" font-size="11" font-weight="800">17</text>
-            <circle cx="115" cy="75" r="15" fill="#58CC02"/><text x="115" y="79" text-anchor="middle" fill="#FFF" font-size="12" font-weight="900">7</text>
-            <circle cx="245" cy="75" r="14" fill="#3C5361" stroke="#5CCBFF" stroke-width="2"/><text x="245" y="79" text-anchor="middle" fill="#FFF" font-size="11" font-weight="800">10</text>
-            <circle cx="195" cy="120" r="14" fill="#3C5361" stroke="#5CCBFF" stroke-width="2"/><text x="195" y="124" text-anchor="middle" fill="#FFF" font-size="11" font-weight="800">5</text>
-            <circle cx="295" cy="120" r="15" fill="#58CC02"/><text x="295" y="124" text-anchor="middle" fill="#FFF" font-size="12" font-weight="900">5</text>
-            <circle cx="158" cy="162" r="15" fill="#FFC800"/><text x="158" y="166" text-anchor="middle" fill="#18252E" font-size="12" font-weight="900">2</text>
-            <circle cx="232" cy="162" r="15" fill="#FFC800"/><text x="232" y="166" text-anchor="middle" fill="#18252E" font-size="12" font-weight="900">3</text>
-            <text x="14" y="112" fill="#FFD84D" font-size="11" font-weight="800">WPL = 5+10+17 = 32</text>
-            <text x="14" y="132" fill="#C9DAE4" font-size="10.5">7: 0 ｜ 5: 11</text>
-            <text x="14" y="148" fill="#C9DAE4" font-size="10.5">2: 100 ｜ 3: 101</text>
-          </svg>
-        </div>`,
+        diagramHtml: SVG_HUFFMAN_4,
         formulaTitle: '课本经典例题 · 握手定理算树叶数 + 正则 r 叉树关系',
         formulaCard: `【例 16.1】一棵树有 2 个 4 度点、1 个 3 度点、2 个 2 度点，其余全是树叶，求树叶数 x：
   顶点数 n = 2 + 1 + 2 + x = 5 + x，边数 m = n − 1 = 4 + x
@@ -723,6 +674,8 @@ export const CHAPTERS = [
           { tags: ['必考'], html: '<strong>两大边数上界推论</strong>：对 <code>n ≥ 3</code> 的简单连通平面图：① 必有 <strong><code>m ≤ 3n − 6</code></strong>（每个面至少 3 条边，故 <code>3r ≤ 2m</code>）；② 若还<strong>不含三角形</strong>（围长 ≥ 4，如二部图），必有 <strong><code>m ≤ 2n − 4</code></strong>（<code>4r ≤ 2m</code>）！推论：简单平面图必有顶点度数 <code>δ(G) ≤ 5</code>！' },
           { tags: ['必考'], html: '<strong>库拉托夫斯基定理（17.3）与对偶图（17.4）</strong>：图 G 是平面图 ⇔ G 不含与 <strong><code>K₅</code> 或 <code>K₃,₃</code></strong> 同胚的子图！对偶图 <code>G*</code> 中：点变面、面变点、边不变（<code>n*=r, m*=m, r*=n</code>），且对偶图一定是连通平面图！' }
         ],
+        diagramTitle: '图解：K₄ 平面嵌入验证欧拉公式 vs 两大非平面禁图 K₅、K₃,₃',
+        diagramHtml: SVG_PLANAR_TRIO,
         tableTitle: '证明 K₅ 与 K₃,₃ 非平面图的标准反证对比',
         table: {
           headers: ['非平面图', '顶点数 n / 边数 m', '所用不等式', '矛盾结论'],
@@ -742,7 +695,8 @@ export const CHAPTERS = [
           q: '（课本习题 17 经典）设 G 是有 8 个顶点、12 条边的连通简单平面图，且每个面的次数均为 k，则面数 r 和 k 分别是（ ）。',
           options: ['A. r = 6, k = 4', 'B. r = 6, k = 3', 'C. r = 4, k = 6', 'D. r = 5, k = 4'],
           answer: 0,
-          explain: '欧拉公式 r = 2 − 8 + 12 = 6；由面次数之和 r·k = 2m = 24 ⇒ k = 24 / 6 = 4（正是正方体 Q₃！）。'
+          explain: '欧拉公式 r = 2 − 8 + 12 = 6；由面次数之和 r·k = 2m = 24 ⇒ k = 24 / 6 = 4（正是正方体 Q₃！）。',
+          explainDiagram: SVG_PLANAR_TRIO
         }
       },
       {
@@ -756,6 +710,8 @@ export const CHAPTERS = [
           { tags: ['必考'], html: '<strong>二部图判定与 Hall 定理（18.3）</strong>：图 G 是二部图 ⇔ <strong>不含奇数长度的回路</strong>！二部图 <code>⟨V₁, V₂, E⟩</code> 存在 V₁ 到 V₂ 的完备匹配 ⇔ <strong>Hall 婚姻条件</strong>：对任意 <code>S ⊆ V₁</code> 都有 <strong><code>|N(S)| ≥ |S|</code></strong>（充分条件：t 条件）。' },
           { tags: ['必考'], html: '<strong>图着色与四色定理（18.4–18.6）</strong>：点色数 <code>χ(G)</code> 是相邻点不同色所需最少颜色数：<code>χ(Kₙ) = n</code>；偶圈 <code>χ(C₂ₖ) = 2</code>；奇圈 <code>χ(C₂ₖ₊₁) = 3</code>；非平凡树 <code>χ(T) = 2</code>；二部图（至少一边）<code>χ = 2</code>；任何平面图 <strong><code>χ(G) ≤ 4</code></strong>（四色定理）！边色数 Vizing 定理：<code>Δ ≤ χ′(G) ≤ Δ + 1</code>。' }
         ],
+        diagramTitle: '图解：二部图偶圈 2-着色 vs 奇圈撞色 & 排考 3-着色模型',
+        diagramHtml: SVG_BIPARTITE_COLOR,
         tableTitle: '经典图点色数 χ(G) 一眼秒背表',
         table: {
           headers: ['图类型', '点色数 χ(G)', '原因记忆'],
@@ -784,7 +740,8 @@ export const CHAPTERS = [
             'D. 长度为 5 的圈 C₅ 的点色数为 2'
           ],
           answer: 3,
-          explain: 'C₅ 是奇数长度圈，不是二部图，至少需要 3 种颜色才能正常点着色（χ(C₅) = 3）。'
+          explain: 'C₅ 是奇数长度圈，不是二部图，至少需要 3 种颜色才能正常点着色（χ(C₅) = 3）。',
+          explainDiagram: SVG_BIPARTITE_COLOR
         }
       }
     ]

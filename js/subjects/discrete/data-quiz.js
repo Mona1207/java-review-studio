@@ -1,7 +1,14 @@
 // ============================================================================
-// subjects/discrete/data-quiz.js — 离散数学（屈婉玲第2版）期末精选 96 题 + 42 张闪卡
-// 严格零重复考法，覆盖全书 6 大部分 × 19 章（课后经典例题 + 高校期末高频真题）
+// subjects/discrete/data-quiz.js — 离散数学（屈婉玲第2版）期末精选 100 题 + 42 张闪卡
+// 严格零重复考法，覆盖全书 6 大部分 × 19 章（34 道图形类真题自带高清 SVG 图形解析）
 // ============================================================================
+import {
+  SVG_VENN_OPS, SVG_VENN_300, SVG_FUNC_MAPS, SVG_FUNC_COMP,
+  SVG_REL_CLOSURE, SVG_HASSE_D12, SVG_HASSE_D24, SVG_HASSE_D30,
+  SVG_GROUP_COSET, SVG_LATTICE_M5_N5, SVG_GRAPH_RAMSEY,
+  SVG_EULER_HAMILTON, SVG_HUFFMAN_4, SVG_HUFFMAN_6,
+  SVG_PLANAR_TRIO, SVG_BIPARTITE_COLOR, SVG_PREFIX_TREE
+} from './diagrams.js';
 
 export const QUIZ_QUESTIONS = [
   // ==================== 一、判断题 (24 题) ====================
@@ -657,6 +664,45 @@ export const QUIZ_QUESTIONS = [
     explain: '《孙子算经》“三人同行七十稀，五树梅花廿一支，七子团圆正半月，除百零五便得知”的严谨数学实现！'
   }
 ];
+
+// 为 34 道核心图形/结构类真题挂载高清矢量 SVG 图形可视化解析
+const EXPLAIN_DIAGRAMS = {
+  'dtf-08': SVG_VENN_OPS,
+  'dtf-10': SVG_REL_CLOSURE,
+  'dtf-11': SVG_HASSE_D12,
+  'dtf-16': SVG_LATTICE_M5_N5,
+  'dtf-19': SVG_GRAPH_RAMSEY,
+  'dtf-20': SVG_EULER_HAMILTON,
+  'dtf-21': SVG_EULER_HAMILTON,
+  'dtf-22': SVG_BIPARTITE_COLOR,
+  'dtf-23': SVG_BIPARTITE_COLOR,
+  'dmc-13': SVG_VENN_OPS,
+  'dmc-17': SVG_REL_CLOSURE,
+  'dmc-19': SVG_FUNC_COMP,
+  'dmc-20': SVG_FUNC_MAPS,
+  'dmc-22': SVG_GROUP_COSET,
+  'dmc-26': SVG_HASSE_D30,
+  'dmc-34': SVG_EULER_HAMILTON,
+  'dmc-37': SVG_PREFIX_TREE,
+  'dmc-38': SVG_PLANAR_TRIO,
+  'dmc-39': SVG_PLANAR_TRIO,
+  'dmc-40': SVG_BIPARTITE_COLOR,
+  'dfill-07': SVG_LATTICE_M5_N5,
+  'dfill-12': SVG_HUFFMAN_4,
+  'dfill-13': SVG_PLANAR_TRIO,
+  'dfill-14': SVG_BIPARTITE_COLOR,
+  'dshort-04': SVG_VENN_300,
+  'dshort-05': SVG_REL_CLOSURE,
+  'dshort-06': SVG_HASSE_D24,
+  'dshort-07': SVG_FUNC_COMP,
+  'dshort-09': SVG_GROUP_COSET,
+  'dshort-10': SVG_LATTICE_M5_N5,
+  'dshort-13': SVG_GRAPH_RAMSEY,
+  'dshort-14': SVG_HUFFMAN_6,
+  'dshort-15': SVG_PLANAR_TRIO,
+  'dshort-17': SVG_BIPARTITE_COLOR
+};
+QUIZ_QUESTIONS.forEach(q => { if (EXPLAIN_DIAGRAMS[q.id]) q.explainDiagram = EXPLAIN_DIAGRAMS[q.id]; });
 
 // ============================================================================
 // 42 张离散数学高频间隔记忆闪卡（莱特纳 1/2/4/7 天复习曲线）

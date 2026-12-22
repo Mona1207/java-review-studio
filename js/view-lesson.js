@@ -221,6 +221,11 @@ export function renderLesson(main, id) {
               return `<button type="button" class="duo-choice ${cls}" data-opt="${i}" ${practiceState?.ok ? 'disabled' : ''}>${escapeHtml(o)}</button>`;
             }).join('')}
           </div>
+          ${(passed || practiceState?.ok) && pq.explainDiagram ? `
+            <div class="q-visual-explain">
+              <div class="qve-head"><span>🎨 图形可视化解析</span><span class="tag tag-blue">一看就懂</span></div>
+              ${pq.explainDiagram}
+            </div>` : ''}
         </div>`;
 
       if (practiceState && practiceState.ok) {

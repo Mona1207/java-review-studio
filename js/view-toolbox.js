@@ -30,30 +30,21 @@ export function renderToolbox(main, callbacks) {
 
   main.innerHTML = `
   <div class="view-fade hub-wrap">
-    <!-- 1. 自由切换科目台 -->
-    <section class="subj-section">
-      <div class="sec-kicker-row">
-        <strong>📚 切换复习科目</strong>
-        <span>三科独立存档 · 随时切换</span>
+    <!-- 1. 紧凑型三科快捷切换条 -->
+    <section class="subj-mini-box" aria-label="切换复习科目">
+      <div class="sm-head">
+        <span>📚 切换科目</span>
+        <span class="tag tag-soft">${escapeHtml(subj.badge)}</span>
       </div>
-      <div class="subj-switcher" role="radiogroup" aria-label="选择复习科目">
+      <div class="subj-mini-grid" role="radiogroup" aria-label="选择复习科目">
         ${SUBJECTS.map(item => {
           const active = item.id === subj.id;
           const st = overallStats(item.id);
+          const shortNm = item.id === 'java' ? 'Java' : item.id === 'physics' ? '大物实验' : '离散数学';
           return `
-            <button type="button" class="subj-card ${active ? 'active' : ''}" data-switch-subj="${item.id}" role="radio" aria-checked="${active}">
-              <div class="sc-mascot">${mascotSvg('happy', 44, item.id)}</div>
-              <div class="sc-mid">
-                <div class="sc-title-row">
-                  <strong>${escapeHtml(item.name)}</strong>
-                  <span class="tag ${active ? 'tag-green' : 'tag-soft'}">${active ? '✓ 当前科目' : escapeHtml(item.badge)}</span>
-                </div>
-                <small>${escapeHtml(item.desc)}</small>
-                <div class="sc-meta-bar">
-                  <span class="sc-track"><i style="width:${st.pct}%"></i></span>
-                  <b>${st.pct}% · ⭐${st.xp}</b>
-                </div>
-              </div>
+            <button type="button" class="subj-pill ${active ? 'active' : ''}" data-switch-subj="${item.id}" role="radio" aria-checked="${active}" title="${escapeHtml(item.name)}：${escapeHtml(item.desc)}">
+              <span class="sp-top"><span class="sp-emo">${item.emoji}</span><b>${shortNm}</b></span>
+              <span class="sp-sub">${st.pct}% · ⭐${st.xp}</span>
             </button>`;
         }).join('')}
       </div>

@@ -2192,75 +2192,99 @@ body.immersive-mode .main-shell {
   padding-bottom: 200px;
 }
 
-/* 科目切换台（百宝箱顶部） */
-.subj-section {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.sec-kicker-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 4px;
-}
-.sec-kicker-row strong { font-size: 0.96rem; color: var(--ink); }
-.sec-kicker-row span { font-size: 0.78rem; font-weight: 700; color: var(--ink-muted); }
-
-.subj-switcher {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.subj-card {
-  width: 100%;
-  text-align: left;
-  font-family: var(--font-sans);
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-  border-radius: 20px;
+/* 紧凑型三科快捷切换条（百宝箱顶部，单行极简不占位） */
+.subj-mini-box {
   background: var(--card);
   border: 2px solid var(--line);
-  border-bottom-width: 5px;
-  color: var(--ink);
-  cursor: pointer;
-  transition: transform 90ms ease, border-color 140ms ease, background 140ms ease;
+  border-radius: 18px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
-.subj-card:hover { border-color: var(--blue); }
-.subj-card:active { transform: translateY(2px); border-bottom-width: 2px; }
-.subj-card.active {
-  border-color: var(--green);
-  background: linear-gradient(135deg, var(--card) 65%, var(--green-soft));
+.sm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--ink-muted);
+  padding: 0 2px;
 }
-.sc-mascot {
-  width: 52px;
-  height: 52px;
-  border-radius: 16px;
-  background: var(--card-soft);
-  display: inline-flex;
+.subj-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.subj-pill {
+  font-family: var(--font-sans);
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
+  gap: 2px;
+  padding: 8px 6px;
+  border-radius: 13px;
+  border: 2px solid var(--line);
+  border-bottom-width: 4px;
+  background: var(--card-soft);
+  color: var(--ink-body);
+  cursor: pointer;
+  transition: transform 80ms ease, border-color 140ms ease, background 140ms ease;
+  -webkit-tap-highlight-color: transparent;
 }
-.subj-card.active .sc-mascot { background: var(--green-soft); }
-.sc-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.sc-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.sc-title-row strong { font-size: 1rem; color: var(--ink); }
-.sc-mid small { font-size: 0.8rem; color: var(--ink-muted); line-height: 1.45; }
-.sc-meta-bar { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
-.sc-track {
-  flex: 1;
-  height: 7px;
-  border-radius: 99px;
-  background: var(--line);
-  overflow: hidden;
-  display: block;
+.subj-pill:active { transform: translateY(2px); border-bottom-width: 2px; }
+.subj-pill.active {
+  background: var(--green-soft);
+  border-color: var(--green);
+  color: var(--green-text);
 }
-.sc-track i { display: block; height: 100%; background: var(--green); border-radius: 99px; transition: width 240ms ease; }
-.sc-meta-bar b { font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink-muted); white-space: nowrap; }
+.sp-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.86rem;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.sp-emo { font-size: 0.95rem; line-height: 1; }
+.sp-sub {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+.subj-pill.active .sp-sub { color: var(--green-text); opacity: 0.9; }
+
+/* 题目可视化图形解析卡片 */
+.q-visual-explain {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 18px;
+  background: var(--card);
+  border: 2px solid var(--blue);
+  box-shadow: var(--shadow);
+  animation: popIn 180ms ease;
+}
+.qve-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-weight: 900;
+  color: var(--blue-text);
+}
+.qve-cap {
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  line-height: 1.5;
+  margin: 0;
+}
 
 /* 学习进度导出与导入卡片 & 弹窗 */
 .backup-card {
