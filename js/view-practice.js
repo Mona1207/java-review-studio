@@ -25,34 +25,36 @@ function ensureBankSubj(subj) {
 function getGroupMeta(subj) {
   if (subj.quizGroupMode === 'physics') {
     return {
-      title: '1. 按 12 个实验筛选',
-      allLabel: '全部实验',
-      options: [['all', '全部实验'], ...subj.allSections.map(s => [s.id, `${s.numStr} ${s.shortLabel}`])]
+      tabLabel: '按实验',
+      allLabel: '全部 12 实验',
+      options: [
+        ['all', '全部 12 个实验', '全部'],
+        ...subj.allSections.map(s => [s.id, `${s.expNo} · ${s.shortLabel}`, s.expNo])
+      ]
     };
   }
   if (subj.quizGroupMode === 'discrete') {
     return {
-      title: '1. 按教材 6 篇筛选',
-      allLabel: '全部篇目',
+      tabLabel: '按篇目',
+      allLabel: '全部 6 大篇',
       options: [
-        ['all', '全部篇目'],
-        ['第1篇', '第1篇·数理逻辑'],
-        ['第2篇', '第2篇·集合论'],
-        ['第3篇', '第3篇·代数结构'],
-        ['第4篇', '第4篇·组合数学'],
-        ['第5篇', '第5篇·图论'],
-        ['第6篇', '第6篇·初等数论']
+        ['all', '全部 6 大篇（全 19 章课后重点）', '全部'],
+        ['第1篇', '第1篇 · 数理逻辑（第 1~5 章）', '第1篇'],
+        ['第2篇', '第2篇 · 集合论（第 6~8 章）', '第2篇'],
+        ['第3篇', '第3篇 · 代数结构（第 9~11 章）', '第3篇'],
+        ['第4篇', '第4篇 · 组合数学（第 12~13 章）', '第4篇'],
+        ['第5篇', '第5篇 · 图论（第 14~18 章）', '第5篇'],
+        ['第6篇', '第6篇 · 初等数论（第 19 章）', '第6篇']
       ]
     };
   }
   return {
-    title: '1. 按章节筛选',
+    tabLabel: '按章节',
     allLabel: '全部章节',
     options: [
-      ['all', '全部章节'],
-      ['1', '第1章'], ['2', '第2章'], ['3', '第3章'], ['4', '第4章'],
-      ['5', '第5章'], ['6', '第6章'], ['7', '第7章'], ['8', '第8章'],
-      ['exp', '实验拓展']
+      ['all', '全部章节（含实验拓展）', '全部'],
+      ...subj.chapters.map((ch, i) => [String(i + 1), `第${i + 1}章 · ${ch.shortTitle}`, `第${i + 1}章`]),
+      ['exp', '实验拓展 · 高频编程题', '实验拓展']
     ]
   };
 }
@@ -260,7 +262,11 @@ function renderBank(main) {
   let ids = bankIds();
   if (bank.pos >= ids.length) bank.pos = Math.max(0, ids.length - 1);
   let sheetOpen = false;
+  let sheetTab = 'group';
   let st = {};
+
+  const statusFilters = subj.quizFilters.filter(([k]) => ['all', 'todo', 'bad'].includes(k));
+  const typeFilters = subj.quizFilters.filter(([k]) => !['all', 'todo', 'bad'].includes(k));
 
   const loadCurrent = () => {
     st = {};
@@ -276,13 +282,15 @@ function renderBank(main) {
   const draw = () => {
     const q = ids.length ? subj.quiz.find(x => x.id === ids[bank.pos]) : null;
     const pct = ids.length ? Math.round(((bank.pos + 1) / ids.length) * 100) : 100;
-    const grpLabel = gm.options.find(c => c[0] === bank.group)?.[1] || gm.allLabel;
+    const grpEntry = gm.options.find(c => c[0] === bank.group);
+    const grpFull = grpEntry ? grpEntry[1] : gm.allLabel;
+    const grpShort = grpEntry ? (grpEntry[2] || grpEntry[1]) : '全部';
     const fLabel = subj.quizFilters.find(f => f[0] === bank.filter)?.[1] || '全部';
-    const topLabel = bank.group === 'all' && bank.filter === 'all' ? '全部'
-      : bank.group === 'all' ? fLabel
-      : bank.filter === 'all' ? grpLabel
-      : `${grpLabel}·${fLabel}`;
     const hasFilter = bank.group !== 'all' || bank.filter !== 'all';
+    const topLabel = !hasFilter ? '筛选'
+      : bank.group === 'all' ? fLabel
+      : bank.filter === 'all' ? grpShort
+      : `${grpShort}·${fLabel}`;
 
     let stage = '';
     let footer = '';
@@ -290,7 +298,7 @@ function renderBank(main) {
       stage = `<div class="lesson-center">
         ${mascotSvg('celebrate', 96, subj.id)}
         <h2>${bank.filter === 'bad' ? '当前范围没有做错的题！' : '该组合下暂无题目'}</h2>
-        <p class="lesson-goal">${escapeHtml(grpLabel)} · ${escapeHtml(fLabel)}</p>
+        <p class="lesson-goal">${escapeHtml(grpFull)} · ${escapeHtml(fLabel)}</p>
         <div class="empty-filter-btns">
           ${bank.filter !== 'all' ? '<button type="button" class="duo-btn duo-blue btn-sm" data-clear-type>看当前范围全部题型</button>' : ''}
           <button type="button" class="duo-btn duo-green btn-sm" data-reset-filter>看全部 ${subj.quiz.length} 题</button>
@@ -331,6 +339,60 @@ function renderBank(main) {
       }
     }
 
+    let sheetBody = '';
+    if (sheetTab === 'group') {
+      sheetBody = `<div class="fl-list">
+        ${gm.options.map(([k, l]) => {
+          const cnt = subj.quiz.filter(x => matchGroup(x, k, subj) && matchType(x, bank.filter)).length;
+          const active = bank.group === k;
+          return `<button type="button" class="fl-row ${active ? 'active' : ''} ${cnt === 0 ? 'zero' : ''}" data-grp="${escapeHtml(k)}">
+            <span class="fl-name">${escapeHtml(l)}</span>
+            <span class="fl-meta"><b>${cnt} 题</b>${active ? '<i class="fl-chk">✓</i>' : ''}</span>
+          </button>`;
+        }).join('')}
+      </div>`;
+    } else if (sheetTab === 'type') {
+      sheetBody = `
+        <div class="ft-block">
+          <div class="filter-sec-label">刷题状态</div>
+          <div class="ft-status-grid">
+            ${statusFilters.map(([k, l]) => {
+              const cnt = subj.quiz.filter(x => matchGroup(x, bank.group, subj) && matchType(x, k)).length;
+              return `<button type="button" class="ft-card ${bank.filter === k ? 'active' : ''} ${cnt === 0 ? 'zero' : ''}" data-f="${escapeHtml(k)}">
+                <span>${escapeHtml(l)}</span><b>${cnt}</b>
+              </button>`;
+            }).join('')}
+          </div>
+        </div>
+        <div class="ft-block">
+          <div class="filter-sec-label">选择题型（${escapeHtml(grpShort)}范围）</div>
+          <div class="ft-type-grid">
+            ${typeFilters.map(([k, l]) => {
+              const cnt = subj.quiz.filter(x => matchGroup(x, bank.group, subj) && matchType(x, k)).length;
+              return `<button type="button" class="ft-card ${bank.filter === k ? 'active' : ''} ${cnt === 0 ? 'zero' : ''}" data-f="${escapeHtml(k)}">
+                <span>${escapeHtml(l)}</span><b>${cnt} 题</b>
+              </button>`;
+            }).join('')}
+          </div>
+        </div>`;
+    } else {
+      sheetBody = `
+        <div class="qgrid-legend">
+          <span><i class="ql-dot ok"></i>已做对</span>
+          <span><i class="ql-dot bad"></i>做错过</span>
+          <span><i class="ql-dot"></i>未作答</span>
+          <b class="ql-cnt">共 ${ids.length} 题</b>
+        </div>
+        ${ids.length ? `
+          <div class="qgrid-v3">
+            ${ids.map((id, i) => {
+              const item = subj.quiz.find(x => x.id === id);
+              const s = qStatus(item);
+              return `<button type="button" class="qcell ${s || ''} ${i === bank.pos ? 'cur' : ''}" data-go="${i}">${i + 1}</button>`;
+            }).join('')}
+          </div>` : '<p class="slide-hint">该组合下暂无题目，可切换其他章节或题型。</p>'}`;
+    }
+
     main.innerHTML = `
       <div class="immersive view-fade">
         <header class="im-top">
@@ -338,51 +400,29 @@ function renderBank(main) {
           <div class="im-bar"><i style="width:${pct}%"></i></div>
           <button type="button" class="mini-pill-btn ${hasFilter ? 'on' : ''}" data-open-sheet>${escapeHtml(topLabel)} · ${ids.length ? `${bank.pos + 1}/${ids.length}` : '0'} ▾</button>
         </header>
-        <div class="bank-filter-strip">
-          <button type="button" class="bfs-chip ${bank.group !== 'all' ? 'on' : ''}" data-open-sheet>📚 ${escapeHtml(grpLabel)} ▾</button>
-          <button type="button" class="bfs-chip ${bank.filter !== 'all' ? 'on' : ''}" data-open-sheet>🏷️ ${escapeHtml(fLabel)} ▾</button>
-          ${hasFilter ? '<button type="button" class="bfs-clear" data-reset-filter>重置</button>' : `<span class="bfs-total">共 ${subj.quiz.length} 题</span>`}
-        </div>
         <div class="im-stage">${stage}</div>
         <footer class="im-foot ${st.done ? 'tray' : ''}">${footer}</footer>
 
         <div class="ov-backdrop" id="q-sheet" ${sheetOpen ? '' : 'hidden'}>
-          <div class="ov-sheet">
+          <div class="ov-sheet qsheet-clean">
             <div class="ov-head">
               <div>
-                <div class="ov-kicker">${escapeHtml(subj.name)}精选真题库 · 共 ${subj.quiz.length} 题</div>
-                <h3>按分类与题型筛选</h3>
+                <div class="ov-kicker">${escapeHtml(subj.name)} · 共 ${subj.quiz.length} 题</div>
+                <h3>筛选与跳题</h3>
               </div>
               <button type="button" class="icon-circle" data-close-sheet aria-label="关闭">✕</button>
             </div>
-            <div class="ov-body">
-              <div class="filter-sec-label">${escapeHtml(gm.title)}</div>
-              <div class="filter-pills">
-                ${gm.options.map(([k, l]) => {
-                  const cnt = subj.quiz.filter(x => matchGroup(x, k, subj) && matchType(x, bank.filter)).length;
-                  return `<button type="button" class="fp-btn ${bank.group === k ? 'active' : ''} ${cnt === 0 ? 'zero' : ''}" data-grp="${escapeHtml(k)}">${escapeHtml(l)} <small>${cnt}</small></button>`;
-                }).join('')}
+            <div class="qsheet-tabs">
+              <div class="sim-seg">
+                <button type="button" class="sim-seg-btn ${sheetTab === 'group' ? 'active' : ''}" data-stab="group">${escapeHtml(gm.tabLabel)}${bank.group !== 'all' ? ' · 已选' : ''}</button>
+                <button type="button" class="sim-seg-btn ${sheetTab === 'type' ? 'active' : ''}" data-stab="type">题型与状态${bank.filter !== 'all' ? ' · 已选' : ''}</button>
+                <button type="button" class="sim-seg-btn ${sheetTab === 'grid' ? 'active' : ''}" data-stab="grid">题号 (${ids.length})</button>
               </div>
-
-              <div class="filter-sec-label">2. 按题型 / 状态筛选</div>
-              <div class="filter-pills">
-                ${subj.quizFilters.map(([k, l]) => {
-                  const cnt = subj.quiz.filter(x => matchGroup(x, bank.group, subj) && matchType(x, k)).length;
-                  return `<button type="button" class="fp-btn ${bank.filter === k ? 'active' : ''} ${cnt === 0 ? 'zero' : ''}" data-f="${escapeHtml(k)}">${escapeHtml(l)} <small>${cnt}</small></button>`;
-                }).join('')}
-              </div>
-
-              <div class="filter-sec-label">3. 当前匹配 ${ids.length} 题（点题号直达）</div>
-              ${ids.length ? `
-                <div class="qgrid-v3">
-                  ${ids.map((id, i) => {
-                    const item = subj.quiz.find(x => x.id === id);
-                    const s = qStatus(item);
-                    return `<button type="button" class="qcell ${s || ''} ${i === bank.pos ? 'cur' : ''}" data-go="${i}">${i + 1}</button>`;
-                  }).join('')}
-                </div>` : '<p class="slide-hint">该组合下暂无题目，可切换其他分类或题型。</p>'}
-
-              <button type="button" class="duo-btn duo-green btn-block" data-close-sheet>${ids.length ? `开始刷这 ${ids.length} 题` : '关闭筛选'}</button>
+            </div>
+            <div class="ov-body">${sheetBody}</div>
+            <div class="qsheet-foot">
+              ${hasFilter ? '<button type="button" class="duo-btn duo-ghost btn-sm" data-reset-filter>重置</button>' : ''}
+              <button type="button" class="duo-btn duo-green btn-sm flex1" data-close-sheet>${ids.length ? `开始刷这 ${ids.length} 题` : '关闭'}</button>
             </div>
           </div>
         </div>
@@ -393,9 +433,11 @@ function renderBank(main) {
     const t = e.target;
     if (t.closest('[data-open-sheet]')) { sheetOpen = true; draw(); return; }
     if (t.closest('[data-close-sheet]') || t.id === 'q-sheet') { sheetOpen = false; draw(); return; }
+    const stab = t.closest('[data-stab]');
+    if (stab) { sheetTab = stab.dataset.stab; draw(); return; }
 
     if (t.closest('[data-reset-filter]')) {
-      bank.group = 'all'; bank.filter = 'all'; bank.pos = 0; ids = bankIds(); sheetOpen = false; loadCurrent(); draw(); return;
+      bank.group = 'all'; bank.filter = 'all'; bank.pos = 0; ids = bankIds(); loadCurrent(); draw(); return;
     }
     if (t.closest('[data-clear-type]')) {
       bank.filter = 'all'; bank.pos = 0; ids = bankIds(); loadCurrent(); draw(); return;
@@ -686,13 +728,14 @@ function renderMock(main) {
   const draw = () => {
     stopQuizTimer();
     if (!m) {
+      const hasTf = subj.quiz.some(q => q.type === 'tf');
       main.innerHTML = `
         <div class="immersive view-fade">
           <header class="im-top"><a href="#quiz" class="icon-circle" data-back="#quiz" aria-label="返回练习场">✕</a><span class="im-title">${escapeHtml(subj.name)} · 限时模拟考</span></header>
           <div class="im-stage"><div class="lesson-center">
             ${mascotSvg('cool', 96, subj.id)}
             <h1 class="lesson-title">30 分钟全真摸底</h1>
-            <p class="lesson-goal">${subj.mockCount} 题判断 + 单选随机抽卷，交卷立刻诊断薄弱板块，错题自动进入急救站。</p>
+            <p class="lesson-goal">${hasTf ? `${subj.mockCount} 题判断 + 单选随机抽卷` : `${subj.mockCount} 道课后重点单选随机抽卷`}，交卷立刻诊断薄弱板块，错题自动进入急救站。</p>
             ${hist.length ? `<div class="hist-strip"><span>最近成绩</span>${hist.map(h => `<b>${h.s}/${h.t}</b>`).join('')}</div>` : ''}
           </div></div>
           <footer class="im-foot"><button type="button" class="duo-btn duo-green btn-block" data-start>开始模考 ›</button></footer>

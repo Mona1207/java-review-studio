@@ -65,6 +65,33 @@ export const SVG_VENN_300 = wrap(`
   <text x="75" y="168" text-anchor="middle" fill="#FFF" font-size="11.5" font-weight="900">300 − 220 = 80</text>
 </svg>`);
 
+// 2b. 三圆容斥原理精确分块图（1..1000 不能被 5, 6, 8 整除，直击 lcm(6,8)=24）
+export const SVG_VENN_1000 = wrap(`
+<svg viewBox="0 0 360 198" role="img" aria-label="三圆容斥原理图解 1到1000 不能被5 6 8整除">
+  <rect width="360" height="198" rx="14" fill="#18252E"/>
+  <rect x="14" y="14" width="332" height="170" rx="12" fill="#121D24" stroke="#3C5361" stroke-width="1.6"/>
+  <text x="26" y="34" fill="#FFD84D" font-size="11" font-weight="800">全集 U = {1..1000} · 易错点 lcm(6,8) = 24</text>
+  <circle cx="148" cy="84" r="46" fill="#1CB0F6" fill-opacity="0.24" stroke="#5CCBFF" stroke-width="2"/>
+  <circle cx="206" cy="84" r="46" fill="#58CC02" fill-opacity="0.24" stroke="#8BE9B5" stroke-width="2"/>
+  <circle cx="177" cy="128" r="46" fill="#FFC800" fill-opacity="0.20" stroke="#FFD84D" stroke-width="2"/>
+  <text x="80" y="62" fill="#5CCBFF" font-size="10.5" font-weight="800">A: 5的倍数</text>
+  <text x="80" y="76" fill="#9BB4C4" font-size="9.5">|A|=200</text>
+  <text x="256" y="62" fill="#8BE9B5" font-size="10.5" font-weight="800">B: 6的倍数</text>
+  <text x="256" y="76" fill="#9BB4C4" font-size="9.5">|B|=166</text>
+  <text x="234" y="160" fill="#FFD84D" font-size="10.5" font-weight="800">C: 8的倍数 (|C|=125)</text>
+  <text x="128" y="76" text-anchor="middle" fill="#FFF" font-size="11.5" font-weight="900">150</text>
+  <text x="225" y="76" text-anchor="middle" fill="#FFF" font-size="11.5" font-weight="900">100</text>
+  <text x="177" y="156" text-anchor="middle" fill="#FFF" font-size="11.5" font-weight="900">67</text>
+  <text x="177" y="72" text-anchor="middle" fill="#C2F88E" font-size="11" font-weight="800">25</text>
+  <text x="150" y="116" text-anchor="middle" fill="#FFE88A" font-size="11" font-weight="800">17</text>
+  <text x="204" y="116" text-anchor="middle" fill="#FFE88A" font-size="11" font-weight="800">33</text>
+  <circle cx="177" cy="99" r="13" fill="#FF4B4B"/>
+  <text x="177" y="103" text-anchor="middle" fill="#FFF" font-size="11" font-weight="900">8</text>
+  <rect x="24" y="138" width="106" height="36" rx="9" fill="#58CC02" fill-opacity="0.22" stroke="#58CC02" stroke-width="1.6"/>
+  <text x="77" y="154" text-anchor="middle" fill="#8BE9B5" font-size="10" font-weight="800">三圆之外（所求）</text>
+  <text x="77" y="168" text-anchor="middle" fill="#FFF" font-size="11" font-weight="900">1000 − 400 = 600</text>
+</svg>`);
+
 // 3. 单射 / 满射 / 双射 箭头映射三图对比
 export const SVG_FUNC_MAPS = wrap(`
 <svg viewBox="0 0 360 172" role="img" aria-label="单射满射双射箭头对比图">

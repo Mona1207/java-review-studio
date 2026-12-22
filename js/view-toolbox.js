@@ -52,17 +52,17 @@ export function renderToolbox(main, callbacks) {
 
     <!-- 2. 当前科目复习档案 -->
     <section class="profile-card">
-      <div class="ring-wrap">${ring(s.pct, 78, 8)}<div class="ring-tx">${s.pct}%</div></div>
+      <div class="ring-wrap">${ring(s.pct, 74, 8)}<div class="ring-tx">${s.pct}%</div></div>
       <div class="pc-info">
-        <div class="pc-name">${escapeHtml(subj.name)} · 复习档案</div>
+        <div class="pc-name">${escapeHtml(subj.name)}</div>
         <div class="pc-nums">
-          <span>🔥 ${s.streak} 天</span>
+          <span>🔥 ${s.streak}天</span>
           <span>⭐ ${s.xp} XP</span>
           <span>👑 ${s.mastered}/${s.total}</span>
-          <span>🌐 总 ${allXp} XP</span>
+          <span>🌐 总${allXp}</span>
         </div>
       </div>
-      ${mascotSvg('happy', 52, subj.id)}
+      ${mascotSvg('happy', 48, subj.id)}
     </section>
 
     <!-- 3. 当前科目百宝箱工具 -->
@@ -95,18 +95,16 @@ export function renderToolbox(main, callbacks) {
       </button>
     </div>
 
-    <!-- 4. 学习进度自由导出与导入 -->
+    <!-- 4. 学习进度自由导出与导入（极简紧凑条） -->
     <section class="backup-card">
       <div class="bk-head">
-        <div>
-          <strong>📦 学习进度导出与导入</strong>
-          <p>换设备或防清理浏览器缓存？一键备份全部三科进度、XP、错题站与闪卡记录。</p>
-        </div>
+        <strong>📦 进度备份与迁移</strong>
+        <span class="tag tag-soft">含三科全部记录</span>
       </div>
       <div class="bk-actions">
-        <button type="button" class="duo-btn duo-green btn-sm" id="tb-export-file">📥 导出 JSON 文件</button>
-        <button type="button" class="duo-btn duo-blue btn-sm" id="tb-export-code">📋 复制进度口令</button>
-        <button type="button" class="duo-btn duo-ghost btn-sm" id="tb-import-open">📤 导入恢复进度</button>
+        <button type="button" class="duo-btn duo-green btn-sm" id="tb-export-file">📥 导出JSON</button>
+        <button type="button" class="duo-btn duo-blue btn-sm" id="tb-export-code">📋 复制口令</button>
+        <button type="button" class="duo-btn duo-ghost btn-sm" id="tb-import-open">📤 导入恢复</button>
       </div>
     </section>
 
