@@ -3,7 +3,7 @@
 // ============================================================================
 import {
   CHAPTERS, ALL_SECTIONS, overallStats, getDaily, DAILY_GOAL,
-  chapterProgress, secSteps, isSecMastered, firstUnmastered,
+  chapterProgress, secSteps, secPracticeProgress, isSecMastered, firstUnmastered,
   escapeHtml, hashOf
 } from './core.js';
 import { mascotSvg, unitIcon } from './mascot.js';
@@ -144,6 +144,7 @@ export function renderPath(main) {
     const pop = main.querySelector(`[data-pop="${id}"]`);
     const btn = main.querySelector(`[data-stone="${id}"]`);
     const st = secSteps(id);
+    const pr = secPracticeProgress(id);
     const mastered = isSecMastered(id);
     btn.setAttribute('aria-expanded', 'true');
     pop.innerHTML = `
@@ -151,7 +152,7 @@ export function renderPath(main) {
       <p class="sp-goal">${escapeHtml(sec.goal)}</p>
       <div class="sp-pills">
         <span class="${st.read ? 'on' : ''}">${st.read ? '✓' : '○'} 读</span>
-        <span class="${st.practice ? 'on' : ''}">${st.practice ? '✓' : '○'} 练</span>
+        <span class="${st.practice ? 'on' : ''}">${st.practice ? '✓' : '○'} 练 ${pr.done}/${pr.total}</span>
         <span class="${st.recall ? 'on' : ''}">${st.recall ? '✓' : '○'} 默</span>
       </div>
       <a class="duo-btn duo-green btn-block" href="${hashOf('chapters', sec.id)}" data-enter>${mastered ? '再复习一遍' : '开始闯关 · +30 XP'}</a>`;

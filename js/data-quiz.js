@@ -24,6 +24,10 @@ export const QUIZ_QUESTIONS = [
   { id: 'tf-16', type: 'tf', ch: '实验拓展', q: '【实验高频】创建对象数组 Book[] books = new Book[3]; 后，即可直接安全调用 books[0].getTitle()。', answer: false, explain: '只执行 new Book[3] 时数组里的 3 个格子全是 null，直接调用会抛 NullPointerException，必须逐个 new Book(...)！' },
   { id: 'tf-17', type: 'tf', ch: '实验拓展', q: '【实验高频】接口不能直接 new 实例化（如 new DispatchStrategy()），但可以作为引用变量的类型指向其实现类对象。', answer: true, explain: '接口不能 new，但可以声明接口类型引用指向实现类对象，实现多态动态绑定。' },
   { id: 'tf-18', type: 'tf', ch: '实验拓展', q: '【拓展】Thread.sleep(1000) 在休眠期间会自动释放当前线程持有的 synchronized 对象锁。', answer: false, explain: 'sleep() 抱着锁睡觉（不释放锁）；只有 Object.wait() 才会释放对象锁。' },
+  { id: 'tf-19', type: 'tf', ch: '第1章', q: 'Java 的 char 类型采用 Unicode 编码，无论中文字符还是英文字符都统一占用 2 字节内存空间。', answer: true, explain: 'char 固定为 16 位（2 字节）无符号 Unicode 字符，取值 0 ~ 65535。' },
+  { id: 'tf-20', type: 'tf', ch: '第3章', q: '在类 A 的成员方法中，可以直接访问参数传入的另一个同类对象 anotherA 的 private 成员变量。', answer: true, explain: 'private 的封装边界是“类”而非“单个实例对象”，类内部方法可以直接访问同类其他对象的 private 字段。' },
+  { id: 'tf-21', type: 'tf', ch: '第7章', q: '如果 Java 源文件声明了 package 语句，则它必须写在所有 import 语句和类定义之前的第一行有效代码位置。', answer: true, explain: 'Java 源文件固定顺序：package 语句（第一句）→ import 语句 → 类/接口声明。' },
+  { id: 'tf-22', type: 'tf', ch: '第8章', q: 'AWT 中的画布（Canvas）是一种可容纳多个按钮组件的容器，且 Swing 组件类名全部以字母 "S" 开头。', answer: false, explain: '两处皆错：Canvas 是普通绘图组件而非容器；Swing 轻量级组件类名大多以字母 "J" 开头（如 JFrame、JButton）。' },
 
   // -------------------- 二、单项选择题 (20 原题 + 6 拓展 = 26 题) --------------------
   { id: 'mc-01', type: 'mc', ch: '第1章', q: '下列选项中，属于 Java 合法标识符的是（ ）。', options: ['A. super', 'B. 2count', 'C. $total_1', 'D. false'], answer: 2, explain: 'super 是关键字，2count 数字开头，false 是字面量；$total_1 由 $、字母、下划线、数字组成且非数字开头，合法。' },
@@ -99,6 +103,102 @@ System.out.println(s.substring(i + 1, j));`,
     q: '【拓展】以下关于 String、StringBuffer、StringBuilder 的叙述正确的是（ ）。',
     options: ['A. 三者都是不可变字符串', 'B. StringBuilder 线程安全但速度最慢', 'C. StringBuffer 线程安全，StringBuilder 单线程下速度最快', 'D. StringBuffer 没有默认容量'],
     answer: 2, explain: 'String 不可变；StringBuffer 可变且方法带 synchronized（线程安全，默认容量 16）；StringBuilder 可变非线程安全但最快。'
+  },
+  {
+    id: 'mc-27', type: 'mc', ch: '第1章',
+    q: '在下列编程概念中，Java 相比 C++ 仅保留了（ ）。',
+    options: ['A. 运算符重载', 'B. 结构和联合', 'C. 指针', 'D. 方法重载'],
+    answer: 3, explain: 'Java 取消了指针、运算符重载和 struct/union，保留了同一个类中的方法重载（Overload）。'
+  },
+  {
+    id: 'mc-28', type: 'mc', ch: '第1章',
+    q: '设 int x = 1, y = 2, z = 3;，则执行表达式 y += z-- / ++x; 后，y 的值为（ ）。',
+    options: ['A. 3', 'B. 3.5', 'C. 4', 'D. 5'],
+    answer: 0, explain: '++x 先自增为 2；z-- 先取 3 参与运算；整数除法 3 / 2 = 1；y += 1 得 3。'
+  },
+  {
+    id: 'mc-29', type: 'mc', ch: '第1章',
+    q: '下面 switch 语句中每个分支都未写 break，执行后 k 的值是（ ）。',
+    code: `int i = 10, j = 18, k = 30;
+switch (j - i) {
+    case 8:  k++;
+    case 9:  k += 2;
+    case 10: k += 3;
+    default: k /= j;
+}`,
+    options: ['A. 31', 'B. 3', 'C. 2', 'D. 36'],
+    answer: 2, explain: 'j - i == 8 命中 case 8，随后穿透全部后续分支：k = 30 → 31 → 33 → 36 → 36 / 18 = 2。'
+  },
+  {
+    id: 'mc-30', type: 'mc', ch: '第1章',
+    q: '下列循环语句执行结束后，k 的值是（ ）。',
+    code: `int m = 3, n = 6, k = 0;
+while ((m++) < (--n)) ++k;`,
+    options: ['A. 0', 'B. 1', 'C. 2', 'D. 3'],
+    answer: 1, explain: '第 1 轮判断 3 < 5（m变4, n变5）成立，k=1；第 2 轮判断 4 < 4（m变5, n变4）不成立退出，故 k=1。'
+  },
+  {
+    id: 'mc-31', type: 'mc', ch: '第2章',
+    q: '阅读下面数组循环（注意 if 判断的是下标 i），最终输出的结果是（ ）。',
+    code: `int[] a = {10, 20, 30, 40, 50, 60, 70};
+int s = 0;
+for (int i = 0; i < a.length; i++)
+    if (i % 2 == 1) s += a[i];
+System.out.println(s);`,
+    options: ['A. 0', 'B. 120', 'C. 160', 'D. 280'],
+    answer: 1, explain: 'i % 2 == 1 累加奇数下标元素 a[1]+a[3]+a[5] = 20+40+60 = 120。'
+  },
+  {
+    id: 'mc-32', type: 'mc', ch: '第3章',
+    q: '下列修饰符中，定义顶层类（外部类）类头时唯一合法的是（ ）。',
+    options: ['A. private', 'B. static', 'C. abstract', 'D. protected'],
+    answer: 2, explain: '顶层类仅允许 public / 默认、abstract / final；private、protected、static 均不能修饰顶层类。'
+  },
+  {
+    id: 'mc-33', type: 'mc', ch: '第5章',
+    q: '以下方法中，不属于迭代器（Iterator）接口所定义的是（ ）。',
+    options: ['A. hasNext()', 'B. next()', 'C. remove()', 'D. nextElement()'],
+    answer: 3, explain: 'Iterator 只定义了 hasNext()、next()、remove()（以及 Java 8 的 forEachRemaining）；nextElement() 属于 Enumeration。'
+  },
+  {
+    id: 'mc-34', type: 'mc', ch: '第5章',
+    q: '要使用链表结构保存元素，以及需要按 Key 自然顺序遍历 Map 时，分别应选用（ ）。',
+    options: ['A. ArrayList 与 HashMap', 'B. LinkedList 与 TreeMap', 'C. HashSet 与 Hashtable', 'D. Vector 与 HashMap'],
+    answer: 1, explain: 'LinkedList 底层为双向链表；TreeMap 基于红黑树可按键的自然顺序升序遍历。'
+  },
+  {
+    id: 'mc-35', type: 'mc', ch: '第7章',
+    q: '关于 java.io.File 类与字符流，下列叙述完全正确的是（ ）。',
+    options: [
+      'A. File.exist() 判存在，字符流按 1 字节传输',
+      'B. File.exists() 判存在，File.length() 获取字节大小，字符流按 16 位 Unicode 传输，flush() 刷新缓冲区',
+      'C. File.size() 获取字节大小，release() 刷新流',
+      'D. File.length() 返回字符行数，close() 不关闭底层资源'
+    ],
+    answer: 1, explain: '记住四个精准方法名与概念：File.exists()、File.length()、字符流 16 位 Unicode、flush() 刷新输出流。'
+  },
+  {
+    id: 'mc-36', type: 'mc', ch: '第7章',
+    q: '下列对 BufferedReader 构造方法的声明中，正确的是（ ）。',
+    options: ['A. BufferedReader(Reader in)', 'B. BufferedReader(File f)', 'C. BufferedReader(InputStream in)', 'D. BufferedReader(String path)'],
+    answer: 0, explain: 'BufferedReader 接收 Reader 字符流对象；若要包装字节流 System.in，须先经转换流 new InputStreamReader(System.in)。'
+  },
+  {
+    id: 'mc-37', type: 'mc', ch: '第8章',
+    q: 'Java 应用程序启动后，执行 main() 方法的主线程属于（ ）。',
+    options: ['A. 守护线程', 'B. 后台清理线程', 'C. 用户线程', 'D. 异步回调线程'],
+    answer: 2, explain: 'Java 线程分为用户线程与守护线程（如 GC 线程），main 主线程属于用户线程。'
+  },
+  {
+    id: 'mc-38', type: 'mc', ch: '第8章',
+    q: '在 Swing 中，监听复选框（JCheckBox）选项变化需实现的接口，以及给按钮绑定点击监听的方法分别是（ ）。',
+    options: [
+      'A. ActionListener 与 addListener()',
+      'B. ItemListener 与 addActionListener()',
+      'C. MouseMotionListener 与 addClick()',
+      'D. KeyListener 与 addItemListener()'
+    ],
+    answer: 1, explain: '复选框/下拉选项状态变化由 ItemListener 处理；按钮点击监听用 button.addActionListener(listener) 注册。'
   },
 
   // -------------------- 三、程序阅读题 (6 原题 + 1 拓展 = 7 题) --------------------
@@ -232,6 +332,57 @@ public class PolyGcd {
     answerText: '6',
     explain: '接口引用 op 指向 GcdOp 实例，动态绑定执行辗转相除：18%24=18 → 24%18=6 → 18%6=0，返回最大公约数 6。'
   },
+  {
+    id: 'read-08', type: 'read', ch: '第6章',
+    q: '写出下面程序的运行结果（考察异常跨方法传播与内层 finally 执行顺序）。',
+    code: `public class TestEx {
+    public static void main(String[] args) {
+        try {
+            method();
+        } catch (Exception e) {
+            System.out.println("A");
+        } finally {
+            System.out.println("B");
+        }
+    }
+    static void method() {
+        try {
+            wrench();
+            System.out.println("C");
+        } catch (ArithmeticException e) {
+            System.out.println("D");
+        } finally {
+            System.out.println("E");
+        }
+        System.out.println("F");
+    }
+    static void wrench() {
+        throw new NullPointerException();
+    }
+}`,
+    answerText: 'E\nA\nB',
+    explain: 'wrench() 抛出 NullPointerException，跳过 C；内层 catch(ArithmeticException) 不匹配，但内层 finally 必先执行输出 E，并跳过 F 继续向上抛出；main 的 catch(Exception) 捕获输出 A，最后外层 finally 输出 B。'
+  },
+  {
+    id: 'read-09', type: 'read', ch: '第2章',
+    q: '写出下面程序的运行结果（考察数组引用参数传递修改原数组）。',
+    code: `public class ArrayPassTest {
+    public static void main(String[] args) {
+        int[] a = {0, 0, 0, 0, 0, 0};
+        calculate(a, a[5]);
+        System.out.println("a[0] = " + a[0]);
+        System.out.println("a[5] = " + a[5]);
+    }
+    static int calculate(int[] x, int y) {
+        for (int i = 1; i < x.length; i++)
+            if (y < x.length)
+                x[i] = x[i - 1] + 1;
+        return x[0];
+    }
+}`,
+    answerText: 'a[0] = 0\na[5] = 5',
+    explain: '传入时 y = a[5] = 0 < 6 恒成立；x 与 a 指向同一数组对象，循环依次把 x[1..5] 赋值为 1,2,3,4,5，x[0] 始终为 0。'
+  },
 
   // -------------------- 四、程序填空题 (4 原题 + 1 拓展 = 5 题) --------------------
   {
@@ -324,6 +475,26 @@ static int reverse(int n) {
       { label: '(3)', answers: ['rev * 10 + n % 10', 'rev*10+n%10'] }
     ],
     explain: '0 和 1 不是素数（n < 2）；试除到 √n（i * i <= n）；反转拼接公式 rev = rev * 10 + n % 10。'
+  },
+  {
+    id: 'fill-06', type: 'fill', ch: '第2章',
+    q: '补全下面选择排序程序，将数组 a 按从小到大升序排列并输出 5 6 7 8 9。',
+    code: `int[] a = {5, 9, 6, 8, 7};
+for (int i = 0; i < __(1)__; i++) {
+    int k = i;
+    for (int j = i + 1; j < a.length; j++) {
+        if (__(2)__) k = j;
+    }
+    int temp = a[i];
+    a[i] = a[k];
+    __(3)__;
+}`,
+    blanks: [
+      { label: '(1)', answers: ['a.length - 1', 'a.length-1'] },
+      { label: '(2)', answers: ['a[j] < a[k]', 'a[j]<a[k]'] },
+      { label: '(3)', answers: ['a[k] = temp', 'a[k]=temp'] }
+    ],
+    explain: '选择排序每轮在 [i, n-1] 中找最小元素下标 k（a[j] < a[k]），然后与 a[i] 交换；外层循环只需跑 n-1 轮（a.length - 1）。'
   },
 
   // -------------------- 五、简答题 (5 原题 + 1 拓展 = 6 题) --------------------
@@ -463,6 +634,31 @@ public class Prog4 {
     }
 }`,
     explain: '套用【万能骨架 · 模板 03】，finally 中判空关闭流是最关键得分点。'
+  },
+  {
+    id: 'code-05', type: 'code', ch: '第5/7章',
+    q: '编程题 5（字符串遍历与字符统计）：从键盘读取用户输入的一行字符串，分别统计并输出其中英文字母、数字字符以及其他字符的个数。',
+    answerText: `import java.util.Scanner;
+public class Prog5 {
+    public static void main(String[] args) {
+        Scanner sc = new Scanner(System.in);
+        System.out.print("请输入一行字符：");
+        String str = sc.nextLine();
+        int nLetter = 0, nDigit = 0, nOther = 0;
+        for (int i = 0; i < str.length(); i++) {
+            char c = str.charAt(i);
+            if (c >= '0' && c <= '9') {
+                nDigit++;
+            } else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
+                nLetter++;
+            } else {
+                nOther++;
+            }
+        }
+        System.out.println("字母：" + nLetter + "，数字：" + nDigit + "，其他：" + nOther);
+    }
+}`,
+    explain: '高频期末编程题：用 str.length() 和 str.charAt(i) 逐字符判断 ASCII 区间（也可用 Character.isDigit / isLetter）。'
   }
 ];
 

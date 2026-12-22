@@ -6,11 +6,20 @@ import { ANNOTATED_LABS } from './data-labs.js';
 import { CODING_TEMPLATES } from './data-templates.js';
 import { QUIZ_QUESTIONS, FLASHCARDS } from './data-quiz.js';
 import { DEEP } from './data-deep.js';
+import { EXTRA_PRACTICES } from './data-practices.js';
 
-export { CHAPTERS, ANNOTATED_LABS, CODING_TEMPLATES, QUIZ_QUESTIONS, FLASHCARDS, DEEP };
+export { CHAPTERS, ANNOTATED_LABS, CODING_TEMPLATES, QUIZ_QUESTIONS, FLASHCARDS, DEEP, EXTRA_PRACTICES };
 
 export const ALL_SECTIONS = CHAPTERS.flatMap(ch => ch.sections.map(sec => ({ ...sec, chapter: ch })));
 export const DAILY_GOAL = { learn: 1, qs: 10, cards: 10 };
+
+export function sectionPractices(sec) {
+  const list = [];
+  if (sec?.practice) list.push(sec.practice);
+  const extra = EXTRA_PRACTICES[sec?.id];
+  if (Array.isArray(extra)) list.push(...extra);
+  return list;
+}
 
 // -------------------- 持久化状态（兼容 v1 / v2） --------------------
 const KEY = 'java_review_studio_state_v2';
@@ -30,7 +39,7 @@ function defaults() {
     theme: 'light',
     xp: 0,
     streak: { days: 0, lastDate: '' },
-    sec: {},            // { '1.1': { v:1, p:0|1|2, r:[bool,bool] } }
+    sec: {},            // { '1.1': { v:1, p:0|1|2, ps:[bool,...], r:[bool,bool] } }
     labCloze: {},       // { 'lab-1.1': [lineIdx,...] }
     doneLabs: [],
     tplDone: [],
@@ -112,14 +121,27 @@ export function bumpDaily(kind, n = 1) {
 
 // -------------------- 小节掌握度 --------------------
 export function secState(id) {
-  if (!state.sec[id]) state.sec[id] = { v: 0, p: 0, r: [false, false] };
+  if (!state.sec[id]) state.sec[id] = { v: 0, p: 0, ps: [], r: [false, false] };
   const s = state.sec[id];
   if (!Array.isArray(s.r)) s.r = [false, false];
+  if (!Array.isArray(s.ps)) s.ps = [];
   return s;
 }
+export function secPracticeProgress(id) {
+  const sec = ALL_SECTIONS.find(x => x.id === id);
+  const total = sec ? sectionPractices(sec).length : 1;
+  const s = state.sec[id];
+  if (!s) return { done: 0, total };
+  if (Array.isArray(s.ps) && s.ps.length) {
+    const done = s.ps.slice(0, total).filter(Boolean).length;
+    return { done, total };
+  }
+  return { done: s.p === 1 ? total : 0, total };
+}
 export function secSteps(id) {
-  const s = state.sec[id] || { v: 0, p: 0, r: [false, false] };
-  return { read: !!s.v, practice: s.p === 1, recall: !!(s.r && s.r[0] && s.r[1]) };
+  const s = state.sec[id] || { v: 0, p: 0, ps: [], r: [false, false] };
+  const pr = secPracticeProgress(id);
+  return { read: !!s.v, practice: s.p === 1 || (pr.total > 0 && pr.done >= pr.total), recall: !!(s.r && s.r[0] && s.r[1]) };
 }
 export function isSecMastered(id) {
   const st = secSteps(id);

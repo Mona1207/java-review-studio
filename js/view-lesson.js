@@ -3,7 +3,7 @@
 // 掌握条件：随堂题答对 + 2 道闭卷回想答出 → 通关 +30 XP
 // ============================================================================
 import {
-  ALL_SECTIONS, DEEP, state, save, secState, secSteps, isSecMastered,
+  ALL_SECTIONS, DEEP, state, save, secState, secSteps, secPracticeProgress, sectionPractices, isSecMastered,
   bumpDaily, addXp, showToast, copyText, escapeHtml, highlightJava, tagHtml, hashOf
 } from './core.js';
 import { mascotSvg, speech } from './mascot.js';
@@ -24,7 +24,11 @@ function buildSlides(sec, deep) {
   if (sec.code) slides.push({ type: 'code' });
   if (deep?.pitfalls?.length) slides.push({ type: 'pitfalls', items: deep.pitfalls });
   if (sec.callout) slides.push({ type: 'callout' });
-  if (sec.practice) slides.push({ type: 'practice' });
+
+  // 每节 3 道精选不同考法课后闯关题（一屏一题）
+  const practices = sectionPractices(sec);
+  practices.forEach((item, pIdx) => slides.push({ type: 'practice', item, pIdx, pTotal: practices.length }));
+
   if (deep?.recall?.length) {
     deep.recall.forEach((r, idx) => slides.push({ type: 'recall', item: r, idx }));
   }
@@ -180,22 +184,26 @@ export function renderLesson(main, id) {
           ${speech('cool', sec.callout.title, `<p>${sec.callout.text}</p>`)}
         </div>`;
       footer = `<button type="button" class="duo-btn duo-ghost" data-prev>上一步</button>
-        <button type="button" class="duo-btn duo-green flex1" data-next>进入实战检测 ›</button>`;
+        <button type="button" class="duo-btn duo-green flex1" data-next>进入课后闯关 ›</button>`;
     } else if (sl.type === 'practice') {
       markRead();
       const s = secState(sec.id);
-      const passed = practiceState?.ok || s.p === 1;
+      const pq = sl.item;
+      const prevPassed = !!s.ps[sl.pIdx] || (s.p === 1 && !s.ps.length);
+      const passed = practiceState?.ok || prevPassed;
+      const isTf = pq.options.length === 2;
       stage = `
         <div class="lesson-stack">
-          <span class="card-tag tag-green">随堂闯关题</span>
-          <h2 class="slide-q">${escapeHtml(sec.practice.q)}</h2>
-          <div class="duo-choices">
-            ${sec.practice.options.map((o, i) => {
+          <span class="card-tag tag-green">课后精选题 · ${sl.pIdx + 1}/${sl.pTotal} ${prevPassed ? '✓' : ''}</span>
+          <h2 class="slide-q">${escapeHtml(pq.q)}</h2>
+          ${pq.code ? `<div class="code-card"><pre class="cc-body"><code>${highlightJava(pq.code)}</code></pre></div>` : ''}
+          <div class="duo-choices ${isTf ? 'tf' : ''}">
+            ${pq.options.map((o, i) => {
               let cls = '';
               if (practiceState) {
-                if (practiceState.ok && i === sec.practice.answer) cls = 'correct';
+                if (practiceState.ok && i === pq.answer) cls = 'correct';
                 else if (!practiceState.ok && i === practiceState.chosen) cls = 'wrong';
-              } else if (s.p === 1 && i === sec.practice.answer) cls = 'correct';
+              } else if (prevPassed && i === pq.answer) cls = 'correct';
               return `<button type="button" class="duo-choice ${cls}" data-opt="${i}" ${practiceState?.ok ? 'disabled' : ''}>${escapeHtml(o)}</button>`;
             }).join('')}
           </div>
@@ -204,21 +212,21 @@ export function renderLesson(main, id) {
       if (practiceState && practiceState.ok) {
         footer = `<div class="feedback-tray ok">
           <div class="ft-head"><strong>✓ 太棒了！回答正确</strong></div>
-          <p>${escapeHtml(sec.practice.explain)}</p>
+          <p>${escapeHtml(pq.explain)}</p>
           <button type="button" class="duo-btn duo-green btn-block" data-next>继续 ›</button>
         </div>`;
       } else if (practiceState && !practiceState.ok) {
         footer = `<div class="feedback-tray bad">
           <div class="ft-head"><strong>✗ 差一点，再想想！</strong></div>
           <p>换一个选项再试一次；实在拿不准点下面看提示。</p>
-          <details class="ft-hint"><summary>查看解析提示</summary><p>${escapeHtml(sec.practice.explain)}</p></details>
+          <details class="ft-hint"><summary>查看解析提示</summary><p>${escapeHtml(pq.explain)}</p></details>
         </div>`;
       } else if (passed) {
         footer = `<button type="button" class="duo-btn duo-ghost" data-prev>上一步</button>
           <button type="button" class="duo-btn duo-green flex1" data-next>已答对，继续 ›</button>`;
       } else {
         footer = `<button type="button" class="duo-btn duo-ghost" data-prev>上一步</button>
-          <span class="foot-tip">选出正确答案即可通关</span>`;
+          <span class="foot-tip">选出正确答案继续下一题</span>`;
       }
     } else if (sl.type === 'recall') {
       markRead();
@@ -237,6 +245,7 @@ export function renderLesson(main, id) {
            <button type="button" class="duo-btn duo-blue flex1" data-reveal>想好了，翻开答案</button>`;
     } else if (sl.type === 'done') {
       const st = secSteps(sec.id);
+      const pr = secPracticeProgress(sec.id);
       const mastered = isSecMastered(sec.id);
       stage = `
         <div class="lesson-center celebrate-screen">
@@ -249,7 +258,7 @@ export function renderLesson(main, id) {
           </div>
           <div class="sp-pills big">
             <span class="${st.read ? 'on' : ''}">${st.read ? '✓' : '○'} 读完</span>
-            <span class="${st.practice ? 'on' : ''}">${st.practice ? '✓' : '○'} 随堂题</span>
+            <span class="${st.practice ? 'on' : ''}">${st.practice ? '✓' : '○'} 练 ${pr.done}/${pr.total}</span>
             <span class="${st.recall ? 'on' : ''}">${st.recall ? '✓' : '○'} 闭卷回想</span>
           </div>
         </div>`;
@@ -307,14 +316,21 @@ export function renderLesson(main, id) {
 
     const opt = t.closest('[data-opt]');
     if (opt && !opt.disabled) {
+      const sl = slides[cur];
+      const pq = sl.item;
       const chosen = Number(opt.dataset.opt);
-      const ok = chosen === sec.practice.answer;
+      const ok = chosen === pq.answer;
       const was = isSecMastered(sec.id);
       const s = secState(sec.id);
       s.v = 1;
+      // 保留旧版已答对状态，补齐数组长度
+      if (s.p === 1 && !s.ps.length) {
+        for (let k = 0; k < sl.pTotal; k++) s.ps[k] = true;
+      }
       if (ok) {
-        if (s.p !== 1) { addXp(10); earnedXp += 10; }
-        s.p = 1;
+        if (!s.ps[sl.pIdx]) { addXp(5); earnedXp += 5; }
+        s.ps[sl.pIdx] = true;
+        if (s.ps.slice(0, sl.pTotal).filter(Boolean).length >= sl.pTotal) s.p = 1;
       } else if (s.p !== 1) s.p = 2;
       practiceState = { ok, chosen };
       checkMastery(was);
@@ -340,9 +356,8 @@ export function renderLesson(main, id) {
       } else {
         s.r[sl.idx] = false;
         save();
-        // 没答全：把它放到通关前再考一次，确保真正记住！
         const doneIdx = slides.findIndex(x => x.type === 'done');
-        if (slides.length < 18) slides.splice(doneIdx, 0, { ...sl });
+        if (slides.length < 22) slides.splice(doneIdx, 0, { ...sl });
         showToast('没关系，本关末尾再考你一次！');
       }
       recallRevealed = false;
