@@ -878,7 +878,7 @@ body.immersive-mode .main-shell {
   flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   padding: 16px 18px 28px;
 }
 .im-foot {
@@ -927,6 +927,7 @@ body.immersive-mode .main-shell {
   text-align: center;
   gap: 14px;
   padding: 12px 4px;
+  margin: auto 0;
 }
 .lesson-stack {
   display: flex;
@@ -2159,3 +2160,424 @@ body.immersive-mode .main-shell {
   body { background: #FFF; color: #111; padding: 0; }
   .cheat-masonry { grid-template-columns: 1fr 1fr; }
 }
+
+/* ==========================================================================
+   6. 三科统一视觉升级：科目微调、切换台、进度导入导出、物理/离散可视化与人性化表格
+   ========================================================================== */
+[data-subject="physics"] .dn-item.active,
+[data-subject="physics"] .tab-item.active {
+  background: var(--blue-soft);
+  border-color: var(--blue);
+  color: var(--blue-text);
+}
+[data-subject="discrete"] .dn-item.active,
+[data-subject="discrete"] .tab-item.active {
+  background: var(--indigo-soft);
+  border-color: var(--indigo);
+  color: var(--indigo-text);
+}
+
+.sp-ref {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--blue-text);
+  background: var(--blue-soft);
+  padding: 3px 9px;
+  border-radius: 8px;
+  margin-bottom: 6px;
+  display: inline-block;
+}
+
+.code-theater .im-stage {
+  padding-bottom: 200px;
+}
+
+/* 科目切换台（百宝箱顶部） */
+.subj-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sec-kicker-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px;
+}
+.sec-kicker-row strong { font-size: 0.96rem; color: var(--ink); }
+.sec-kicker-row span { font-size: 0.78rem; font-weight: 700; color: var(--ink-muted); }
+
+.subj-switcher {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.subj-card {
+  width: 100%;
+  text-align: left;
+  font-family: var(--font-sans);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-bottom-width: 5px;
+  color: var(--ink);
+  cursor: pointer;
+  transition: transform 90ms ease, border-color 140ms ease, background 140ms ease;
+}
+.subj-card:hover { border-color: var(--blue); }
+.subj-card:active { transform: translateY(2px); border-bottom-width: 2px; }
+.subj-card.active {
+  border-color: var(--green);
+  background: linear-gradient(135deg, var(--card) 65%, var(--green-soft));
+}
+.sc-mascot {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--card-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.subj-card.active .sc-mascot { background: var(--green-soft); }
+.sc-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.sc-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.sc-title-row strong { font-size: 1rem; color: var(--ink); }
+.sc-mid small { font-size: 0.8rem; color: var(--ink-muted); line-height: 1.45; }
+.sc-meta-bar { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
+.sc-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--line);
+  overflow: hidden;
+  display: block;
+}
+.sc-track i { display: block; height: 100%; background: var(--green); border-radius: 99px; transition: width 240ms ease; }
+.sc-meta-bar b { font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink-muted); white-space: nowrap; }
+
+/* 学习进度导出与导入卡片 & 弹窗 */
+.backup-card {
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 22px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.bk-head strong { display: block; font-size: 1rem; color: var(--ink); margin-bottom: 4px; }
+.bk-head p { font-size: 0.83rem; color: var(--ink-muted); line-height: 1.55; margin: 0; }
+.bk-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.bk-actions .duo-btn { flex: 1; min-width: 140px; }
+
+.bk-file-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bk-file-tip { font-size: 0.82rem; font-weight: 700; color: var(--ink-muted); }
+.backup-textarea {
+  width: 100%;
+  border-radius: 14px;
+  border: 2px solid var(--line-strong);
+  background: var(--card-soft);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  padding: 12px 14px;
+  resize: vertical;
+  outline: none;
+}
+.backup-textarea:focus { border-color: var(--blue); background: var(--card); }
+.backup-preview {
+  border-radius: 14px;
+  border: 2px solid;
+  padding: 12px 14px;
+  font-size: 0.86rem;
+}
+.backup-preview.ok { background: var(--green-soft); border-color: var(--green); color: var(--ink); }
+.backup-preview.ok strong { color: var(--green-text); display: block; margin-bottom: 6px; }
+.backup-preview.bad { background: var(--coral-soft); border-color: var(--coral); color: var(--ink); }
+.backup-preview.bad strong { color: var(--coral-text); display: block; margin-bottom: 4px; }
+.backup-preview ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-weight: 700; }
+.bk-modal-foot { display: flex; gap: 10px; }
+
+/* 物理实验 & 离散数学通用组件 */
+.textbook-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 99px;
+  background: var(--blue-soft);
+  color: var(--blue-text);
+  font-size: 0.78rem;
+  font-weight: 800;
+  margin-bottom: 10px;
+  max-width: 100%;
+}
+
+.phy-canvas-wrap,
+.dm-svg-card {
+  width: 100%;
+  background: #0F1A22;
+  border: 2px solid var(--line-strong);
+  border-radius: 18px;
+  overflow: hidden;
+  position: relative;
+}
+.phy-canvas-wrap canvas,
+.phy-canvas-wrap svg,
+.dm-svg-card svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.ov-diagram { margin: 4px 0; }
+
+.sim-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.sim-ctrl {
+  background: var(--card-soft);
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  padding: 11px 13px;
+}
+.sim-ctrl-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.sim-ctrl-head b { font-family: var(--font-mono); color: var(--blue-text); }
+.sim-ctrl input[type="range"] { width: 100%; accent-color: var(--green); cursor: pointer; }
+
+.sim-readout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+}
+.sim-stat {
+  background: var(--card-soft);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 12px;
+  text-align: center;
+}
+.sim-stat span { display: block; font-size: 0.76rem; font-weight: 700; color: var(--ink-muted); margin-bottom: 2px; }
+.sim-stat b { font-family: var(--font-mono); font-size: 1rem; font-weight: 900; color: var(--ink); }
+.sim-stat.ok { background: var(--green-soft); border-color: var(--green); }
+.sim-stat.ok b { color: var(--green-text); }
+.sim-stat.warn { background: var(--gold-soft); border-color: var(--gold); }
+.sim-stat.warn b { color: var(--gold-text); }
+.sim-stat.bad { background: var(--coral-soft); border-color: var(--coral); }
+.sim-stat.bad b { color: var(--coral-text); }
+
+/* 离散数学关系矩阵实验室 */
+.dm-rel-flex {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  justify-content: center;
+}
+.dm-mat-grid {
+  display: grid;
+  grid-template-columns: 24px repeat(4, 42px);
+  gap: 6px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--card-soft);
+  border: 2px solid var(--line);
+  align-items: center;
+  justify-items: center;
+}
+.dm-mh {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: var(--ink-muted);
+}
+.dm-mcell {
+  width: 42px;
+  height: 40px;
+  border-radius: 10px;
+  border: 2px solid var(--line-strong);
+  background: var(--card);
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.96rem;
+  font-weight: 900;
+  cursor: pointer;
+  transition: transform 80ms ease, background 120ms ease, border-color 120ms ease;
+}
+.dm-mcell:active { transform: scale(0.94); }
+.dm-mcell.on {
+  background: var(--green-soft);
+  border-color: var(--green);
+  color: var(--green-text);
+}
+
+/* 句子内嵌填空题（大学物理实验 + 离散数学） */
+.fill-sentence-card {
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 18px;
+  padding: 18px;
+  font-size: 1rem;
+  line-height: 2.05;
+  color: var(--ink);
+  font-weight: 700;
+}
+.fill-sentence-card .slot-input {
+  margin: 0 4px;
+  vertical-align: baseline;
+  min-width: 104px;
+  max-width: 100%;
+  font-family: var(--font-sans);
+  font-size: 0.94rem;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 10px;
+  border: 2px solid var(--blue);
+  background: var(--blue-soft);
+  color: var(--ink);
+}
+.fill-sentence-card .slot-input.ok {
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--green-text);
+}
+.fill-sentence-card .slot-input.bad {
+  border-color: var(--coral);
+  background: var(--coral-soft);
+  color: var(--coral-text);
+}
+.fill-ans-box {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--green-soft);
+  border: 1.5px solid var(--green);
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+.fill-ans-box b { color: var(--green-text); }
+
+.syn-sym { color: #FFD166; font-weight: 700; }
+.syn-cond { color: #7CC4FA; font-weight: 700; }
+
+/* ==========================================================================
+   7. 人性化响应式表格系统 —— 彻底根治手机端竖排挤断字母（如 b/yt/e、0./0f）！
+   ========================================================================== */
+.ref-table th { white-space: nowrap; }
+.ref-table td code {
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+.rtable-matrix-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.rtable-matrix th,
+.rtable-matrix td {
+  white-space: nowrap;
+  text-align: center;
+}
+.rtable-matrix td:first-child { text-align: left; }
+
+@media (max-width: 680px) {
+  /* 3 列及以上说明类对比表：手机端自动转成清爽的竖向卡片列表，彻底告别竖排文字！ */
+  .rtable-card-wrap {
+    border: none;
+    background: transparent;
+    overflow: visible;
+    border-radius: 0;
+  }
+  .rtable-cards thead { display: none; }
+  .rtable-cards,
+  .rtable-cards tbody,
+  .rtable-cards tr,
+  .rtable-cards td {
+    display: block;
+    width: 100%;
+  }
+  .rtable-cards tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .rtable-cards tr {
+    background: var(--card);
+    border: 2px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: var(--shadow);
+  }
+  .rtable-cards td.rt-key {
+    background: var(--card-soft);
+    border-bottom: 1.5px solid var(--line);
+    font-weight: 900;
+    font-size: 0.95rem;
+    color: var(--ink);
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .rtable-cards td.rt-key::before {
+    content: attr(data-label);
+    font-size: 0.74rem;
+    font-weight: 800;
+    color: var(--ink-muted);
+    order: 2;
+    flex-shrink: 0;
+  }
+  .rtable-cards td:not(.rt-key) {
+    display: grid;
+    grid-template-columns: minmax(76px, 34%) minmax(0, 1fr);
+    gap: 8px;
+    align-items: baseline;
+    padding: 8px 14px;
+    border-bottom: 1px dashed var(--line);
+    font-size: 0.87rem;
+    line-height: 1.55;
+  }
+  .rtable-cards td:not(.rt-key)::before {
+    content: attr(data-label);
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: var(--ink-muted);
+  }
+  .rtable-cards td:last-child { border-bottom: none; }
+  .rtable-cards .rt-val {
+    min-width: 0;
+    word-break: break-word;
+  }
+  .rtable-cards td code {
+    display: inline-block;
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  /* 2 列小表也保持舒适阅读 */
+  .ref-table.rtable-matrix th,
+  .ref-table.rtable-matrix td {
+    padding: 8px 10px;
+    font-size: 0.84rem;
+  }
+}
+

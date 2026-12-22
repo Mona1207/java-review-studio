@@ -1,35 +1,69 @@
 // ============================================================================
-// view-practice.js — 清爽 4 卡练习场 + 全屏 Duolingo 式刷题 / 错题 / 模考 / 闪卡
+// view-practice.js — 三科通用清爽 4 卡练习场 + 章节/实验/篇目×题型双维刷题 / 错题 / 模考 / 闪卡
 // ============================================================================
 import {
-  QUIZ_QUESTIONS, FLASHCARDS, CHAPTERS, state, save,
+  getSubject, getSubjState, save,
   qStatus, answerQuestion, resetQuestion, recordResult,
   mistakeQuestions, dueCards, rateCard, cardBox,
-  showToast, escapeHtml, highlightJava, norm, shuffle, navigate, hashOf, ring
+  showToast, escapeHtml, highlightContent, norm, shuffle, navigate, hashOf, ring
 } from './core.js';
 import { mascotSvg, speech } from './mascot.js';
 
-const TYPE = { tf: '判断', mc: '单选', read: '阅读', fill: '填空', short: '简答', code: '编程' };
-const FILTERS = [
-  ['all', '全部'], ['todo', '未做'], ['bad', '做错'],
-  ['tf', '判断'], ['mc', '单选'], ['read', '阅读'], ['fill', '填空'], ['short', '简答'], ['code', '编程']
-];
-const CHAPTER_FILTERS = [
-  ['all', '全部章节'],
-  ['1', '第1章'], ['2', '第2章'], ['3', '第3章'], ['4', '第4章'],
-  ['5', '第5章'], ['6', '第6章'], ['7', '第7章'], ['8', '第8章'],
-  ['exp', '实验拓展']
-];
-
-const bank = { ch: 'all', filter: 'all', pos: 0 };
+const bank = { subjId: '', group: 'all', filter: 'all', pos: 0 };
 let mockTimer = null;
 export function stopQuizTimer() { if (mockTimer) { clearInterval(mockTimer); mockTimer = null; } }
 
-function matchChapter(q, chKey) {
-  if (chKey === 'all') return true;
-  if (chKey === 'exp') return q.ch.includes('实验');
-  const m = q.ch.match(/第([\d/]+)章/);
-  return m ? m[1].split('/').includes(chKey) : false;
+function ensureBankSubj(subj) {
+  if (bank.subjId !== subj.id) {
+    bank.subjId = subj.id;
+    bank.group = 'all';
+    bank.filter = 'all';
+    bank.pos = 0;
+  }
+}
+
+function getGroupMeta(subj) {
+  if (subj.quizGroupMode === 'physics') {
+    return {
+      title: '1. 按 12 个实验筛选',
+      allLabel: '全部实验',
+      options: [['all', '全部实验'], ...subj.allSections.map(s => [s.id, `${s.numStr} ${s.shortLabel}`])]
+    };
+  }
+  if (subj.quizGroupMode === 'discrete') {
+    return {
+      title: '1. 按教材 6 篇筛选',
+      allLabel: '全部篇目',
+      options: [
+        ['all', '全部篇目'],
+        ['第1篇', '第1篇·数理逻辑'],
+        ['第2篇', '第2篇·集合论'],
+        ['第3篇', '第3篇·代数结构'],
+        ['第4篇', '第4篇·组合数学'],
+        ['第5篇', '第5篇·图论'],
+        ['第6篇', '第6篇·初等数论']
+      ]
+    };
+  }
+  return {
+    title: '1. 按章节筛选',
+    allLabel: '全部章节',
+    options: [
+      ['all', '全部章节'],
+      ['1', '第1章'], ['2', '第2章'], ['3', '第3章'], ['4', '第4章'],
+      ['5', '第5章'], ['6', '第6章'], ['7', '第7章'], ['8', '第8章'],
+      ['exp', '实验拓展']
+    ]
+  };
+}
+
+function matchGroup(q, groupKey, subj) {
+  if (groupKey === 'all') return true;
+  if (subj.quizGroupMode === 'physics') return q.expId === groupKey;
+  if (subj.quizGroupMode === 'discrete') return (q.ch || '').startsWith(groupKey);
+  if (groupKey === 'exp') return (q.ch || '').includes('实验');
+  const m = (q.ch || '').match(/第([\d/]+)章/);
+  return m ? m[1].split('/').includes(groupKey) : false;
 }
 
 function matchType(q, f) {
@@ -39,43 +73,68 @@ function matchType(q, f) {
   return q.type === f;
 }
 
+function qGroupTag(q) {
+  if (q.expLabel) return `${q.expLabel} · ${q.expShort || ''}`.replace(/\s*·\s*$/, '');
+  return q.ch || '';
+}
+
+function isCodeFill(q) {
+  return q.type === 'fill' && !!(q.code && /__\(\d+\)__/.test(q.code));
+}
+
+function checkFillSlot(userVal, acceptedList, fuzzy = true) {
+  const u = norm(userVal);
+  if (!u) return false;
+  return (acceptedList || []).some(ans => {
+    const a = norm(ans);
+    if (!a) return false;
+    if (u === a) return true;
+    if (fuzzy && a.length >= 4 && u.length >= 2 && (a.includes(u) || u.includes(a))) return true;
+    return false;
+  });
+}
+
 export function jumpToQuestion(id) {
-  const i = QUIZ_QUESTIONS.findIndex(q => q.id === id);
-  bank.ch = 'all';
+  const subj = getSubject();
+  ensureBankSubj(subj);
+  const i = subj.quiz.findIndex(q => q.id === id);
+  bank.group = 'all';
   bank.filter = 'all';
   bank.pos = Math.max(0, i);
   navigate('quiz', 'bank');
 }
 
 // ============================================================================
-// 练习场入口（#quiz 无参数）—— 清爽 4 大卡片，毫无拥挤感
+// 练习场入口（#quiz 无参数）—— 清爽 4 大卡片
 // ============================================================================
 export function renderPracticeHub(main) {
   stopQuizTimer();
-  const ok = QUIZ_QUESTIONS.filter(q => qStatus(q) === 'ok').length;
-  const mis = Object.keys(state.mistakes).length;
+  const subj = getSubject();
+  const st = getSubjState();
+  const ok = subj.quiz.filter(q => qStatus(q) === 'ok').length;
+  const mis = Object.keys(st.mistakes).length;
   const due = dueCards().length;
-  const lastMock = (state.mockHist || [])[0];
+  const lastMock = (st.mockHist || [])[0];
 
   main.innerHTML = `
   <div class="view-fade hub-wrap">
-    ${speech('happy', '小咖练习场', '<p>每次只专心练一件事。题库已按章节与题型分类，选个模式热身吧！</p>', 'compact')}
+    ${speech('happy', `${subj.mascotName}练习场`, `<p>${escapeHtml(subj.name)}共收录 ${subj.quiz.length} 道精选题与 ${subj.flashcards.length} 张闪卡，每次专心练一件事！</p>`, 'compact', subj.id)}
 
     <div class="practice-cards">
       <a class="p-card p-blue" href="#quiz:bank" data-enter>
         <span class="p-ico">🎯</span>
         <span class="p-mid">
           <strong>专项题库刷题</strong>
-          <small>按章节 × 题型分类刷题 · 高校期末高频真题</small>
+          <small>${escapeHtml(subj.practiceSubtitle)}</small>
         </span>
-        <span class="p-pill">${ok}/${QUIZ_QUESTIONS.length}</span>
+        <span class="p-pill">${ok}/${subj.quiz.length}</span>
       </a>
 
       <a class="p-card p-coral" href="#quiz:review" data-enter>
         <span class="p-ico">🩹</span>
         <span class="p-mid">
           <strong>错题急救站</strong>
-          <small>同一题连续答对 2 次才清零</small>
+          <small>做错自动收录，同一题连续答对 2 次才清零</small>
         </span>
         <span class="p-pill ${mis ? 'hot' : ''}">${mis ? `${mis} 题` : '已清空'}</span>
       </a>
@@ -84,16 +143,16 @@ export function renderPracticeHub(main) {
         <span class="p-ico">⏱️</span>
         <span class="p-mid">
           <strong>30 分钟模拟考</strong>
-          <small>${lastMock ? `上次成绩 ${lastMock.s}/${lastMock.t} · 含薄弱章节诊断` : '随机 20 题限时测 · 刷新不断计时'}</small>
+          <small>${lastMock ? `上次成绩 ${lastMock.s}/${lastMock.t} · 含薄弱环节诊断` : `随机抽取 ${subj.mockCount} 题限时测 · 刷新不断计时`}</small>
         </span>
-        <span class="p-pill">20 题</span>
+        <span class="p-pill">${subj.mockCount} 题</span>
       </a>
 
       <a class="p-card p-green" href="#quiz:flash" data-enter>
         <span class="p-ico">🃏</span>
         <span class="p-mid">
           <strong>间隔记忆闪卡</strong>
-          <small>1 / 2 / 4 / 7 天抗遗忘曲线复习</small>
+          <small>${subj.flashcards.length} 张高频结论 · 1 / 2 / 4 / 7 天抗遗忘曲线</small>
         </span>
         <span class="p-pill ${due ? 'hot' : ''}">${due ? `${due} 到期` : '已完成'}</span>
       </a>
@@ -103,25 +162,33 @@ export function renderPracticeHub(main) {
 
 export function renderQuiz(main, param) {
   stopQuizTimer();
+  const subj = getSubject();
+  ensureBankSubj(subj);
   if (!param) return renderPracticeHub(main);
   if (param === 'review') return renderReview(main);
   if (param === 'mock') return renderMock(main);
   if (param === 'flash' || param === 'flashcards') return renderFlash(main);
-  if (param !== 'bank' && FILTERS.some(f => f[0] === param)) { bank.filter = param; bank.pos = 0; }
+  if (subj.quizGroupMode === 'physics' && param.startsWith('exp-')) {
+    bank.group = param; bank.filter = 'all'; bank.pos = 0;
+  } else if (param !== 'bank' && subj.quizFilters.some(f => f[0] === param)) {
+    bank.filter = param; bank.pos = 0;
+  }
   return renderBank(main);
 }
 
 // ============================================================================
 // 单题核心渲染器（供题库与错题重练复用）
 // ============================================================================
-function renderQuestionBody(q, st) {
-  const head = `<div class="q-meta"><span class="tag tag-blue">${TYPE[q.type]}</span><span class="tag tag-soft">${escapeHtml(q.ch)}</span></div>
-    <h2 class="slide-q">${escapeHtml(q.q)}</h2>`;
+function renderQuestionBody(q, st, subj) {
+  const hl = (txt) => highlightContent(txt, subj.highlightKind);
+  const typeLabel = subj.quizTypes[q.type] || q.type;
+  const head = `<div class="q-meta"><span class="tag tag-blue">${escapeHtml(typeLabel)}</span><span class="tag tag-soft">${escapeHtml(qGroupTag(q))}</span></div>`;
 
   if (q.type === 'tf' || q.type === 'mc') {
     const choices = q.type === 'tf' ? [[true, '对 ✓'], [false, '错 ✗']] : q.options.map((o, i) => [i, o]);
     return head
-      + (q.code ? `<div class="code-card"><pre class="cc-body"><code>${highlightJava(q.code)}</code></pre></div>` : '')
+      + `<h2 class="slide-q">${escapeHtml(q.q)}</h2>`
+      + (q.code ? `<div class="code-card"><pre class="cc-body"><code>${hl(q.code)}</code></pre></div>` : '')
       + `<div class="duo-choices ${q.type}">
           ${choices.map(([v, l]) => {
             let cls = '';
@@ -133,29 +200,50 @@ function renderQuestionBody(q, st) {
           }).join('')}
         </div>`;
   }
+
   if (q.type === 'fill') {
-    const parts = q.code.split(/__\(\d+\)__/);
-    return head + `<div class="code-card"><pre class="cc-body"><code>${parts.map((p, i) => highlightJava(p) + (i < parts.length - 1
-      ? `<input type="text" class="slot-input ${st.fillRes ? (st.fillRes[i] ? 'ok' : 'bad') : ''}" data-fi="${i}" value="${escapeHtml((st.fillVals || [])[i] || '')}" size="11" placeholder="(${i + 1})" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />` : '')).join('')}</code></pre></div>`;
+    if (isCodeFill(q)) {
+      const parts = q.code.split(/__\(\d+\)__/);
+      return head
+        + `<h2 class="slide-q">${escapeHtml(q.q)}</h2>`
+        + `<div class="code-card"><pre class="cc-body"><code>${parts.map((p, i) => hl(p) + (i < parts.length - 1
+            ? `<input type="text" class="slot-input ${st.fillRes ? (st.fillRes[i] ? 'ok' : 'bad') : ''}" data-fi="${i}" value="${escapeHtml((st.fillVals || [])[i] || '')}" size="11" placeholder="(${i + 1})" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />` : '')).join('')}</code></pre></div>`;
+    }
+
+    const parts = q.q.split(/_{3,}/);
+    const blankCount = Math.max(1, parts.length - 1);
+    const sentenceHtml = parts.length > 1
+      ? parts.map((p, i) => escapeHtml(p) + (i < parts.length - 1
+          ? `<input type="text" class="slot-input ${st.fillRes ? (st.fillRes[i] ? 'ok' : 'bad') : ''}" data-fi="${i}" value="${escapeHtml((st.fillVals || [])[i] || '')}" placeholder="空(${i + 1})" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />`
+          : '')).join('')
+      : escapeHtml(q.q) + `<div style="margin-top:10px;"><input type="text" class="slot-input ${st.fillRes ? (st.fillRes[0] ? 'ok' : 'bad') : ''}" data-fi="0" value="${escapeHtml((st.fillVals || [])[0] || '')}" placeholder="请输入答案" style="width:100%" autocomplete="off" /></div>`;
+
+    return head
+      + `<div class="fill-sentence-card">${sentenceHtml}</div>`
+      + (st.done || st.revealed
+          ? `<div class="fill-ans-box"><b>标准答案：</b>${escapeHtml(q.answerText || (q.blanks || []).map(b => b.answers[0]).join('；'))}${q.explain ? `<div style="margin-top:6px;color:var(--ink-body);font-size:0.86rem;">${escapeHtml(q.explain)}</div>` : ''}</div>`
+          : `<p class="slide-hint" style="margin-top:6px;">共 ${blankCount} 空，可填数值、符号或关键词；也可点「看答案」自评。</p>`);
   }
+
+  // read / short / think / code
   const isCode = q.type === 'code';
   return head
-    + (q.code ? `<div class="code-card"><pre class="cc-body"><code>${highlightJava(q.code)}</code></pre></div>` : '')
-    + (st.revealed ? `<div class="recall-ans-card"><div class="ra-label">参考答案</div>
-        ${isCode ? `<div class="code-card"><pre class="cc-body"><code>${highlightJava(q.answerText)}</code></pre></div>` : `<pre class="ans-plain">${escapeHtml(q.answerText)}</pre>`}
-        <p class="ra-exp">${escapeHtml(q.explain)}</p></div>` : '');
+    + `<h2 class="slide-q">${escapeHtml(q.q)}</h2>`
+    + (q.code ? `<div class="code-card"><pre class="cc-body"><code>${hl(q.code)}</code></pre></div>` : '')
+    + (st.revealed ? `<div class="recall-ans-card"><div class="ra-label">参考答案与解析</div>
+        ${isCode ? `<div class="code-card"><pre class="cc-body"><code>${hl(q.answerText)}</code></pre></div>` : `<pre class="ans-plain">${escapeHtml(q.answerText)}</pre>`}
+        ${q.explain ? `<p class="ra-exp">${escapeHtml(q.explain)}</p>` : ''}</div>` : '');
 }
 
 // ============================================================================
-// 全屏题库刷题（#quiz:bank —— 支持 按章节 × 按题型/状态 双维筛选）
+// 全屏题库刷题（#quiz:bank —— 双维筛选）
 // ============================================================================
-function bankIds() {
-  return QUIZ_QUESTIONS
-    .filter(q => matchChapter(q, bank.ch) && matchType(q, bank.filter))
-    .map(q => q.id);
-}
-
 function renderBank(main) {
+  const subj = getSubject();
+  const rootSt = getSubjState();
+  const gm = getGroupMeta(subj);
+  const bankIds = () => subj.quiz.filter(q => matchGroup(q, bank.group, subj) && matchType(q, bank.filter)).map(q => q.id);
+
   let ids = bankIds();
   if (bank.pos >= ids.length) bank.pos = Math.max(0, ids.length - 1);
   let sheetOpen = false;
@@ -164,57 +252,61 @@ function renderBank(main) {
   const loadCurrent = () => {
     st = {};
     if (!ids.length) return;
-    const q = QUIZ_QUESTIONS.find(x => x.id === ids[bank.pos]);
-    if ((q.type === 'tf' || q.type === 'mc') && (q.id in state.quizAnswers)) {
-      const ch = state.quizAnswers[q.id];
+    const q = subj.quiz.find(x => x.id === ids[bank.pos]);
+    if ((q.type === 'tf' || q.type === 'mc') && (q.id in rootSt.quizAnswers)) {
+      const ch = rootSt.quizAnswers[q.id];
       st = { done: true, ok: ch === q.answer, chosen: ch };
     }
   };
   loadCurrent();
 
   const draw = () => {
-    const q = ids.length ? QUIZ_QUESTIONS.find(x => x.id === ids[bank.pos]) : null;
+    const q = ids.length ? subj.quiz.find(x => x.id === ids[bank.pos]) : null;
     const pct = ids.length ? Math.round(((bank.pos + 1) / ids.length) * 100) : 100;
-    const chLabel = CHAPTER_FILTERS.find(c => c[0] === bank.ch)?.[1] || '全部章节';
-    const fLabel = FILTERS.find(f => f[0] === bank.filter)?.[1] || '全部';
-    const topLabel = bank.ch === 'all' && bank.filter === 'all' ? '全部'
-      : bank.ch === 'all' ? fLabel
-      : bank.filter === 'all' ? chLabel
-      : `${chLabel}·${fLabel}`;
-    const hasFilter = bank.ch !== 'all' || bank.filter !== 'all';
+    const grpLabel = gm.options.find(c => c[0] === bank.group)?.[1] || gm.allLabel;
+    const fLabel = subj.quizFilters.find(f => f[0] === bank.filter)?.[1] || '全部';
+    const topLabel = bank.group === 'all' && bank.filter === 'all' ? '全部'
+      : bank.group === 'all' ? fLabel
+      : bank.filter === 'all' ? grpLabel
+      : `${grpLabel}·${fLabel}`;
+    const hasFilter = bank.group !== 'all' || bank.filter !== 'all';
 
     let stage = '';
     let footer = '';
     if (!q) {
       stage = `<div class="lesson-center">
-        ${mascotSvg('celebrate', 96)}
+        ${mascotSvg('celebrate', 96, subj.id)}
         <h2>${bank.filter === 'bad' ? '当前范围没有做错的题！' : '该组合下暂无题目'}</h2>
-        <p class="lesson-goal">${escapeHtml(chLabel)} · ${escapeHtml(fLabel)}</p>
+        <p class="lesson-goal">${escapeHtml(grpLabel)} · ${escapeHtml(fLabel)}</p>
         <div class="empty-filter-btns">
-          ${bank.filter !== 'all' ? '<button type="button" class="duo-btn duo-blue btn-sm" data-clear-type>看本章全部题型</button>' : ''}
-          <button type="button" class="duo-btn duo-green btn-sm" data-reset-filter>看全部 ${QUIZ_QUESTIONS.length} 题</button>
+          ${bank.filter !== 'all' ? '<button type="button" class="duo-btn duo-blue btn-sm" data-clear-type>看当前范围全部题型</button>' : ''}
+          <button type="button" class="duo-btn duo-green btn-sm" data-reset-filter>看全部 ${subj.quiz.length} 题</button>
         </div>
       </div>`;
       footer = `<a class="duo-btn duo-ghost btn-block" href="#quiz" data-back="#quiz">返回练习场</a>`;
     } else {
-      stage = `<div class="lesson-stack">${renderQuestionBody(q, st)}</div>`;
+      stage = `<div class="lesson-stack">${renderQuestionBody(q, st, subj)}</div>`;
       if (st.done) {
         footer = `<div class="feedback-tray ${st.ok ? 'ok' : 'bad'}">
-          <div class="ft-head"><strong>${st.ok ? '✓ 回答正确 +5 XP' : '✗ 答错了，已加入错题站'}</strong>
+          <div class="ft-head"><strong>${st.ok ? '✓ 回答正确 +5 XP' : '✗ 已记录到错题急救站'}</strong>
             <button type="button" class="mini-pill-btn" data-redo>重做</button>
           </div>
-          <p>${escapeHtml(q.explain)}</p>
+          <p>${escapeHtml(q.explain || '对照上方参考答案巩固关键步骤。')}</p>
           <div class="ft-btns">
             <button type="button" class="duo-btn duo-ghost" data-step="-1" ${bank.pos === 0 ? 'disabled' : ''}>‹</button>
             <button type="button" class="duo-btn ${st.ok ? 'duo-green' : 'duo-coral'} flex1" data-step="1">${bank.pos === ids.length - 1 ? '已是最后一题' : '下一题 ›'}</button>
           </div>
         </div>`;
       } else if (q.type === 'fill') {
-        footer = `<button type="button" class="duo-btn duo-ghost" data-show-fill>看答案</button>
-          <button type="button" class="duo-btn duo-green flex1" data-check-fill>核对填空</button>`;
-      } else if (q.type === 'read' || q.type === 'short' || q.type === 'code') {
         footer = st.revealed
-          ? `<button type="button" class="duo-btn duo-coral flex1" data-rate="0">没答对</button>
+          ? `<button type="button" class="duo-btn duo-coral flex1" data-rate="0">没写准（入错题）</button>
+             <button type="button" class="duo-btn duo-green flex1" data-rate="1">意思全对！+5 XP</button>`
+          : `<button type="button" class="duo-btn duo-ghost" data-step="-1" ${bank.pos === 0 ? 'disabled' : ''}>‹</button>
+             <button type="button" class="duo-btn duo-ghost" data-show-fill>看答案</button>
+             <button type="button" class="duo-btn duo-green flex1" data-check-fill>核对填空</button>`;
+      } else if (q.type === 'read' || q.type === 'short' || q.type === 'think' || q.type === 'code') {
+        footer = st.revealed
+          ? `<button type="button" class="duo-btn duo-coral flex1" data-rate="0">没答全</button>
              <button type="button" class="duo-btn duo-green flex1" data-rate="1">我答对了</button>`
           : `<button type="button" class="duo-btn duo-ghost" data-step="-1" ${bank.pos === 0 ? 'disabled' : ''}>‹</button>
              <button type="button" class="duo-btn duo-blue flex1" data-reveal>想好了，看参考答案</button>
@@ -234,9 +326,9 @@ function renderBank(main) {
           <button type="button" class="mini-pill-btn ${hasFilter ? 'on' : ''}" data-open-sheet>${escapeHtml(topLabel)} · ${ids.length ? `${bank.pos + 1}/${ids.length}` : '0'} ▾</button>
         </header>
         <div class="bank-filter-strip">
-          <button type="button" class="bfs-chip ${bank.ch !== 'all' ? 'on' : ''}" data-open-sheet>📚 ${escapeHtml(chLabel)} ▾</button>
+          <button type="button" class="bfs-chip ${bank.group !== 'all' ? 'on' : ''}" data-open-sheet>📚 ${escapeHtml(grpLabel)} ▾</button>
           <button type="button" class="bfs-chip ${bank.filter !== 'all' ? 'on' : ''}" data-open-sheet>🏷️ ${escapeHtml(fLabel)} ▾</button>
-          ${hasFilter ? '<button type="button" class="bfs-clear" data-reset-filter>重置</button>' : `<span class="bfs-total">共 ${QUIZ_QUESTIONS.length} 题</span>`}
+          ${hasFilter ? '<button type="button" class="bfs-clear" data-reset-filter>重置</button>' : `<span class="bfs-total">共 ${subj.quiz.length} 题</span>`}
         </div>
         <div class="im-stage">${stage}</div>
         <footer class="im-foot ${st.done ? 'tray' : ''}">${footer}</footer>
@@ -245,25 +337,25 @@ function renderBank(main) {
           <div class="ov-sheet">
             <div class="ov-head">
               <div>
-                <div class="ov-kicker">高校期末精选真题库 · 共 ${QUIZ_QUESTIONS.length} 题</div>
-                <h3>按章节与题型筛选</h3>
+                <div class="ov-kicker">${escapeHtml(subj.name)}精选真题库 · 共 ${subj.quiz.length} 题</div>
+                <h3>按分类与题型筛选</h3>
               </div>
               <button type="button" class="icon-circle" data-close-sheet aria-label="关闭">✕</button>
             </div>
             <div class="ov-body">
-              <div class="filter-sec-label">1. 按章节筛选</div>
+              <div class="filter-sec-label">${escapeHtml(gm.title)}</div>
               <div class="filter-pills">
-                ${CHAPTER_FILTERS.map(([k, l]) => {
-                  const cnt = QUIZ_QUESTIONS.filter(x => matchChapter(x, k) && matchType(x, bank.filter)).length;
-                  return `<button type="button" class="fp-btn ${bank.ch === k ? 'active' : ''} ${cnt === 0 ? 'zero' : ''}" data-ch="${k}">${l} <small>${cnt}</small></button>`;
+                ${gm.options.map(([k, l]) => {
+                  const cnt = subj.quiz.filter(x => matchGroup(x, k, subj) && matchType(x, bank.filter)).length;
+                  return `<button type="button" class="fp-btn ${bank.group === k ? 'active' : ''} ${cnt === 0 ? 'zero' : ''}" data-grp="${escapeHtml(k)}">${escapeHtml(l)} <small>${cnt}</small></button>`;
                 }).join('')}
               </div>
 
               <div class="filter-sec-label">2. 按题型 / 状态筛选</div>
               <div class="filter-pills">
-                ${FILTERS.map(([k, l]) => {
-                  const cnt = QUIZ_QUESTIONS.filter(x => matchChapter(x, bank.ch) && matchType(x, k)).length;
-                  return `<button type="button" class="fp-btn ${bank.filter === k ? 'active' : ''} ${cnt === 0 ? 'zero' : ''}" data-f="${k}">${l} <small>${cnt}</small></button>`;
+                ${subj.quizFilters.map(([k, l]) => {
+                  const cnt = subj.quiz.filter(x => matchGroup(x, bank.group, subj) && matchType(x, k)).length;
+                  return `<button type="button" class="fp-btn ${bank.filter === k ? 'active' : ''} ${cnt === 0 ? 'zero' : ''}" data-f="${escapeHtml(k)}">${escapeHtml(l)} <small>${cnt}</small></button>`;
                 }).join('')}
               </div>
 
@@ -271,11 +363,11 @@ function renderBank(main) {
               ${ids.length ? `
                 <div class="qgrid-v3">
                   ${ids.map((id, i) => {
-                    const item = QUIZ_QUESTIONS.find(x => x.id === id);
+                    const item = subj.quiz.find(x => x.id === id);
                     const s = qStatus(item);
                     return `<button type="button" class="qcell ${s || ''} ${i === bank.pos ? 'cur' : ''}" data-go="${i}">${i + 1}</button>`;
                   }).join('')}
-                </div>` : '<p class="slide-hint">该章节与题型组合下暂无题目，可切换其他题型。</p>'}
+                </div>` : '<p class="slide-hint">该组合下暂无题目，可切换其他分类或题型。</p>'}
 
               <button type="button" class="duo-btn duo-green btn-block" data-close-sheet>${ids.length ? `开始刷这 ${ids.length} 题` : '关闭筛选'}</button>
             </div>
@@ -290,14 +382,14 @@ function renderBank(main) {
     if (t.closest('[data-close-sheet]') || t.id === 'q-sheet') { sheetOpen = false; draw(); return; }
 
     if (t.closest('[data-reset-filter]')) {
-      bank.ch = 'all'; bank.filter = 'all'; bank.pos = 0; ids = bankIds(); sheetOpen = false; loadCurrent(); draw(); return;
+      bank.group = 'all'; bank.filter = 'all'; bank.pos = 0; ids = bankIds(); sheetOpen = false; loadCurrent(); draw(); return;
     }
     if (t.closest('[data-clear-type]')) {
       bank.filter = 'all'; bank.pos = 0; ids = bankIds(); loadCurrent(); draw(); return;
     }
 
-    const chBtn = t.closest('[data-ch]');
-    if (chBtn) { bank.ch = chBtn.dataset.ch; bank.pos = 0; ids = bankIds(); loadCurrent(); draw(); return; }
+    const grpBtn = t.closest('[data-grp]');
+    if (grpBtn) { bank.group = grpBtn.dataset.grp; bank.pos = 0; ids = bankIds(); loadCurrent(); draw(); return; }
     const f = t.closest('[data-f]');
     if (f) { bank.filter = f.dataset.f; bank.pos = 0; ids = bankIds(); loadCurrent(); draw(); return; }
     const go = t.closest('[data-go]');
@@ -310,7 +402,7 @@ function renderBank(main) {
       bank.pos = n; loadCurrent(); draw(); window.scrollTo({ top: 0, behavior: 'instant' }); return;
     }
 
-    const q = ids.length ? QUIZ_QUESTIONS.find(x => x.id === ids[bank.pos]) : null;
+    const q = ids.length ? subj.quiz.find(x => x.id === ids[bank.pos]) : null;
     if (!q) return;
 
     const choice = t.closest('.duo-choice[data-v]');
@@ -326,17 +418,27 @@ function renderBank(main) {
     if (t.closest('[data-check-fill]')) {
       const inps = [...main.querySelectorAll('.slot-input')];
       const vals = inps.map(x => x.value);
-      const res = vals.map((v, i) => q.blanks[i].answers.some(a => norm(a) === norm(v)));
+      const codeStyle = isCodeFill(q);
+      const res = vals.map((v, i) => checkFillSlot(v, (q.blanks[i] || q.blanks[0]).answers, !codeStyle));
       const ok = res.every(Boolean);
-      answerQuestion(q, ok);
-      st = { done: true, ok, fillVals: vals, fillRes: res };
+      if (ok || codeStyle) {
+        answerQuestion(q, ok);
+        st = { done: true, ok, fillVals: vals, fillRes: res };
+      } else {
+        st = { revealed: true, fillVals: vals, fillRes: res };
+      }
       draw();
       return;
     }
     if (t.closest('[data-show-fill]')) {
-      const vals = q.blanks.map(b => b.answers[0]);
-      answerQuestion(q, false);
-      st = { done: true, ok: false, fillVals: vals, fillRes: vals.map(() => true) };
+      if (isCodeFill(q)) {
+        const vals = q.blanks.map(b => b.answers[0]);
+        answerQuestion(q, false);
+        st = { done: true, ok: false, fillVals: vals, fillRes: vals.map(() => true) };
+      } else {
+        const vals = [...main.querySelectorAll('.slot-input')].map(x => x.value);
+        st = { revealed: true, fillVals: vals };
+      }
       draw();
       return;
     }
@@ -356,6 +458,8 @@ function renderBank(main) {
 // 全屏错题急救站（#quiz:review —— 连续答对 2 次清零）
 // ============================================================================
 function renderReview(main) {
+  const subj = getSubject();
+  const rootSt = getSubjState();
   const queue = mistakeQuestions().map(q => q.id);
   const total = queue.length;
   let cleared = 0;
@@ -367,7 +471,7 @@ function renderReview(main) {
         <div class="immersive view-fade">
           <header class="im-top"><a href="#quiz" class="icon-circle" data-back="#quiz" aria-label="返回">✕</a><div class="im-bar"><i style="width:100%"></i></div></header>
           <div class="im-stage"><div class="lesson-center celebrate-screen">
-            <div class="hero-mascot bounce">${mascotSvg('celebrate', 112)}</div>
+            <div class="hero-mascot bounce">${mascotSvg('celebrate', 112, subj.id)}</div>
             <h1 class="cel-title">${total ? '本轮错题全部清零！' : '错题急救站是空的！'}</h1>
             <p class="cel-sub">${total ? `共清零 ${total} 题，每题都连续答对了 2 次，真稳！` : '做错的题会自动来这里，连对 2 次才能过关。'}</p>
           </div></div>
@@ -376,22 +480,25 @@ function renderReview(main) {
       return;
     }
 
-    const q = QUIZ_QUESTIONS.find(x => x.id === queue[0]);
-    const streak = state.mistakes[q.id] || 0;
+    const q = subj.quiz.find(x => x.id === queue[0]);
+    const streak = rootSt.mistakes[q.id] || 0;
     const pct = total ? Math.round((cleared / total) * 100) : 0;
 
     let footer = '';
     if (st.done) {
-      const nowCleared = !(q.id in state.mistakes);
+      const nowCleared = !(q.id in rootSt.mistakes);
       footer = `<div class="feedback-tray ${st.ok ? 'ok' : 'bad'}">
         <div class="ft-head"><strong>${nowCleared ? '🎉 本题已清零！' : st.ok ? '✓ 再答对 1 次就清零！' : '✗ 连对归零，稍后再战'}</strong></div>
-        <p>${escapeHtml(q.explain)}</p>
+        <p>${escapeHtml(q.explain || '记住要点，下轮一举拿下！')}</p>
         <button type="button" class="duo-btn ${st.ok ? 'duo-green' : 'duo-coral'} btn-block" data-next-mis>下一题 ›</button>
       </div>`;
     } else if (q.type === 'fill') {
-      footer = `<button type="button" class="duo-btn duo-ghost" data-show-fill>看答案</button>
-        <button type="button" class="duo-btn duo-green flex1" data-check-fill>核对填空</button>`;
-    } else if (q.type === 'read' || q.type === 'short' || q.type === 'code') {
+      footer = st.revealed
+        ? `<button type="button" class="duo-btn duo-coral flex1" data-rate="0">没写准</button>
+           <button type="button" class="duo-btn duo-green flex1" data-rate="1">意思全对</button>`
+        : `<button type="button" class="duo-btn duo-ghost" data-show-fill>看答案</button>
+           <button type="button" class="duo-btn duo-green flex1" data-check-fill>核对填空</button>`;
+    } else if (q.type === 'read' || q.type === 'short' || q.type === 'think' || q.type === 'code') {
       footer = st.revealed
         ? `<button type="button" class="duo-btn duo-coral flex1" data-rate="0">没答对</button>
            <button type="button" class="duo-btn duo-green flex1" data-rate="1">我答对了</button>`
@@ -407,7 +514,7 @@ function renderReview(main) {
           <div class="im-bar"><i style="width:${pct}%"></i></div>
           <span class="streak-pill">连对 ${streak}/2 ${'●'.repeat(streak)}${'○'.repeat(2 - streak)}</span>
         </header>
-        <div class="im-stage"><div class="lesson-stack">${renderQuestionBody(q, st)}</div></div>
+        <div class="im-stage"><div class="lesson-stack">${renderQuestionBody(q, st, subj)}</div></div>
         <footer class="im-foot ${st.done ? 'tray' : ''}">${footer}</footer>
       </div>`;
   };
@@ -416,14 +523,14 @@ function renderReview(main) {
     const t = e.target;
     if (t.closest('[data-next-mis]')) {
       const id = queue.shift();
-      if (id in state.mistakes) queue.push(id); else cleared++;
+      if (id in rootSt.mistakes) queue.push(id); else cleared++;
       st = {};
       draw();
       window.scrollTo({ top: 0, behavior: 'instant' });
       return;
     }
     if (!queue.length) return;
-    const q = QUIZ_QUESTIONS.find(x => x.id === queue[0]);
+    const q = subj.quiz.find(x => x.id === queue[0]);
 
     const choice = t.closest('.duo-choice[data-v]');
     if (choice && !choice.disabled) {
@@ -436,17 +543,27 @@ function renderReview(main) {
     }
     if (t.closest('[data-check-fill]')) {
       const vals = [...main.querySelectorAll('.slot-input')].map(x => x.value);
-      const res = vals.map((v, i) => q.blanks[i].answers.some(a => norm(a) === norm(v)));
+      const codeStyle = isCodeFill(q);
+      const res = vals.map((v, i) => checkFillSlot(v, (q.blanks[i] || q.blanks[0]).answers, !codeStyle));
       const ok = res.every(Boolean);
-      answerQuestion(q, ok);
-      st = { done: true, ok, fillVals: vals, fillRes: res };
+      if (ok || codeStyle) {
+        answerQuestion(q, ok);
+        st = { done: true, ok, fillVals: vals, fillRes: res };
+      } else {
+        st = { revealed: true, fillVals: vals, fillRes: res };
+      }
       draw();
       return;
     }
     if (t.closest('[data-show-fill]')) {
-      const vals = q.blanks.map(b => b.answers[0]);
-      answerQuestion(q, false);
-      st = { done: true, ok: false, fillVals: vals, fillRes: vals.map(() => true) };
+      if (isCodeFill(q)) {
+        const vals = q.blanks.map(b => b.answers[0]);
+        answerQuestion(q, false);
+        st = { done: true, ok: false, fillVals: vals, fillRes: vals.map(() => true) };
+      } else {
+        const vals = [...main.querySelectorAll('.slot-input')].map(x => x.value);
+        st = { revealed: true, fillVals: vals };
+      }
       draw();
       return;
     }
@@ -465,32 +582,68 @@ function renderReview(main) {
 // ============================================================================
 // 全屏限时模拟考（#quiz:mock）
 // ============================================================================
-const MOCK_KEY = 'jrs_mock_v2';
 const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-const loadMock = () => { try { return JSON.parse(sessionStorage.getItem(MOCK_KEY)); } catch (_) { return null; } };
-const saveMock = (m) => { try { sessionStorage.setItem(MOCK_KEY, JSON.stringify(m)); } catch (_) { /* ignore */ } };
 
-function chapterLinks(qs) {
+function weakLinks(qs, subj) {
   const bucket = {};
+  if (subj.quizGroupMode === 'physics') {
+    qs.forEach(q => { if (q.expId) bucket[q.expId] = (bucket[q.expId] || 0) + 1; });
+    return Object.entries(bucket).sort((a, b) => b[1] - a[1]).map(([id, c]) => {
+      const sec = subj.allSections.find(s => s.id === id);
+      return sec ? `<a class="weak-pill" href="${hashOf('chapters', sec.id)}">${escapeHtml(sec.expNo)} ${escapeHtml(sec.shortLabel)} <b>${c} 题错</b></a>` : '';
+    }).join('');
+  }
+  if (subj.quizGroupMode === 'discrete') {
+    qs.forEach(q => {
+      const m = (q.ch || '').match(/第(\d+)篇/);
+      if (m) bucket[m[1]] = (bucket[m[1]] || 0) + 1;
+    });
+    return Object.entries(bucket).sort((a, b) => b[1] - a[1]).map(([k, c]) => {
+      const ch = subj.chapters[Number(k) - 1];
+      return ch ? `<a class="weak-pill" href="${hashOf('chapters', ch.sections[0].id)}">第${k}篇 ${escapeHtml(ch.shortTitle)} <b>${c} 题错</b></a>` : '';
+    }).join('');
+  }
   qs.forEach(q => {
-    if (q.ch.includes('实验')) { bucket['labs'] = (bucket['labs'] || 0) + 1; return; }
-    const m = q.ch.match(/第([\d/]+)章/);
+    if ((q.ch || '').includes('实验')) { bucket['labs'] = (bucket['labs'] || 0) + 1; return; }
+    const m = (q.ch || '').match(/第([\d/]+)章/);
     (m ? m[1].split('/') : []).forEach(n => { bucket[n] = (bucket[n] || 0) + 1; });
   });
   return Object.entries(bucket).sort((a, b) => b[1] - a[1]).map(([k, c]) => {
     if (k === 'labs') return `<a class="weak-pill" href="#labs">实验拓展 <b>${c} 题错</b></a>`;
-    const ch = CHAPTERS[Number(k) - 1];
+    const ch = subj.chapters[Number(k) - 1];
     return ch ? `<a class="weak-pill" href="${hashOf('chapters', `${k}.1`)}">第${k}章 ${escapeHtml(ch.shortTitle)} <b>${c} 题错</b></a>` : '';
   }).join('');
 }
 
+function pickMockPool(subj) {
+  const pool = subj.quiz.filter(q => q.type === 'tf' || q.type === 'mc');
+  if (subj.quizGroupMode === 'physics') {
+    const picked = [];
+    const seen = new Set();
+    subj.allSections.forEach(sec => {
+      const sub = shuffle(pool.filter(q => q.expId === sec.id)).slice(0, 2);
+      sub.forEach(q => { picked.push(q); seen.add(q.id); });
+    });
+    const rest = shuffle(pool.filter(q => !seen.has(q.id)));
+    return shuffle([...picked, ...rest].slice(0, subj.mockCount));
+  }
+  return shuffle(pool).slice(0, subj.mockCount);
+}
+
 function renderMock(main) {
+  const subj = getSubject();
+  const rootSt = getSubjState();
+  const hl = (txt) => highlightContent(txt, subj.highlightKind);
+  const mockKey = `shiguang_mock_v3_${subj.id}`;
+  const loadMock = () => { try { return JSON.parse(sessionStorage.getItem(mockKey)); } catch (_) { return null; } };
+  const saveMock = (obj) => { try { sessionStorage.setItem(mockKey, JSON.stringify(obj)); } catch (_) { /* ignore */ } };
+
   let m = loadMock();
-  const hist = state.mockHist || [];
+  const hist = rootSt.mockHist || [];
 
   const start = () => {
-    const pool = QUIZ_QUESTIONS.filter(q => q.type === 'tf' || q.type === 'mc');
-    m = { ids: shuffle(pool).slice(0, 20).map(q => q.id), answers: {}, endAt: Date.now() + 30 * 60 * 1000, submitted: false };
+    const picked = pickMockPool(subj);
+    m = { ids: picked.map(q => q.id), answers: {}, endAt: Date.now() + 30 * 60 * 1000, submitted: false };
     saveMock(m);
     draw();
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -499,7 +652,7 @@ function renderMock(main) {
   const submit = (auto) => {
     if (m.submitted) return;
     stopQuizTimer();
-    const qs = m.ids.map(id => QUIZ_QUESTIONS.find(q => q.id === id));
+    const qs = m.ids.map(id => subj.quiz.find(q => q.id === id)).filter(Boolean);
     let score = 0;
     qs.forEach(q => {
       const ok = m.answers[q.id] === q.answer;
@@ -510,7 +663,7 @@ function renderMock(main) {
     m.score = score;
     m.used = Math.min(1800, Math.round((Date.now() - (m.endAt - 1800000)) / 1000));
     saveMock(m);
-    state.mockHist = [{ d: new Date().toLocaleDateString('zh-CN'), s: score, t: qs.length }, ...(state.mockHist || [])].slice(0, 5);
+    rootSt.mockHist = [{ d: new Date().toLocaleDateString('zh-CN'), s: score, t: qs.length }, ...(rootSt.mockHist || [])].slice(0, 5);
     save();
     if (auto) showToast('时间到，已自动交卷');
     draw();
@@ -522,11 +675,11 @@ function renderMock(main) {
     if (!m) {
       main.innerHTML = `
         <div class="immersive view-fade">
-          <header class="im-top"><a href="#quiz" class="icon-circle" data-back="#quiz" aria-label="返回练习场">✕</a><span class="im-title">限时模拟考</span></header>
+          <header class="im-top"><a href="#quiz" class="icon-circle" data-back="#quiz" aria-label="返回练习场">✕</a><span class="im-title">${escapeHtml(subj.name)} · 限时模拟考</span></header>
           <div class="im-stage"><div class="lesson-center">
-            ${mascotSvg('cool', 96)}
+            ${mascotSvg('cool', 96, subj.id)}
             <h1 class="lesson-title">30 分钟全真摸底</h1>
-            <p class="lesson-goal">20 题判断 + 单选随机抽卷，交卷立刻诊断薄弱章节，错题自动进入急救站。</p>
+            <p class="lesson-goal">${subj.mockCount} 题判断 + 单选随机抽卷，交卷立刻诊断薄弱板块，错题自动进入急救站。</p>
             ${hist.length ? `<div class="hist-strip"><span>最近成绩</span>${hist.map(h => `<b>${h.s}/${h.t}</b>`).join('')}</div>` : ''}
           </div></div>
           <footer class="im-foot"><button type="button" class="duo-btn duo-green btn-block" data-start>开始模考 ›</button></footer>
@@ -535,10 +688,10 @@ function renderMock(main) {
       return;
     }
 
-    const qs = m.ids.map(id => QUIZ_QUESTIONS.find(q => q.id === id));
+    const qs = m.ids.map(id => subj.quiz.find(q => q.id === id)).filter(Boolean);
     if (m.submitted) {
       const wrong = qs.filter(q => m.answers[q.id] !== q.answer);
-      const pct = Math.round((m.score / qs.length) * 100);
+      const pct = qs.length ? Math.round((m.score / qs.length) * 100) : 0;
       main.innerHTML = `
         <div class="immersive view-fade">
           <header class="im-top"><a href="#quiz" class="icon-circle" data-back="#quiz" aria-label="返回练习场">✕</a><span class="im-title">模考报告</span></header>
@@ -546,21 +699,21 @@ function renderMock(main) {
             <div class="mock-res-card">
               <div class="ring-wrap">${ring(pct, 92, 9)}<div class="ring-tx">${m.score}<small>/${qs.length}</small></div></div>
               <div>
-                <h2>${pct >= 90 ? '稳拿高分！' : pct >= 60 ? '及格啦，还能更稳' : '先把薄弱章补一补'}</h2>
+                <h2>${pct >= 90 ? '稳拿高分！' : pct >= 60 ? '及格啦，还能更稳' : '先把薄弱板块补一补'}</h2>
                 <p>用时 ${fmt(m.used || 0)} · 正确率 ${pct}%</p>
               </div>
             </div>
-            ${wrong.length ? `<div class="bite-card"><div class="sb-label">薄弱章节（点一下直达闯关）</div><div class="weak-wrap">${chapterLinks(wrong)}</div></div>` : ''}
+            ${wrong.length ? `<div class="bite-card"><div class="sb-label">薄弱诊断（点一下直达闯关）</div><div class="weak-wrap">${weakLinks(wrong, subj)}</div></div>` : ''}
             ${wrong.map(q => {
               const mine = m.answers[q.id];
               const lab = v => q.type === 'tf' ? (v ? '对' : '错') : q.options[v];
               return `<div class="bite-card">
-                <div class="q-meta"><span class="tag tag-blue">${TYPE[q.type]}</span><span class="tag tag-soft">${escapeHtml(q.ch)}</span></div>
+                <div class="q-meta"><span class="tag tag-blue">${escapeHtml(subj.quizTypes[q.type] || q.type)}</span><span class="tag tag-soft">${escapeHtml(qGroupTag(q))}</span></div>
                 <p class="mock-rev-q">${escapeHtml(q.q)}</p>
-                ${q.code ? `<div class="code-card"><pre class="cc-body"><code>${highlightJava(q.code)}</code></pre></div>` : ''}
+                ${q.code ? `<div class="code-card"><pre class="cc-body"><code>${hl(q.code)}</code></pre></div>` : ''}
                 <p class="rev-bad">你的答案：${mine === undefined ? '未作答' : escapeHtml(lab(mine))}</p>
                 <p class="rev-ok">正确答案：${escapeHtml(lab(q.answer))}</p>
-                <p class="ra-exp">${escapeHtml(q.explain)}</p>
+                <p class="ra-exp">${escapeHtml(q.explain || '')}</p>
               </div>`;
             }).join('')}
           </div></div>
@@ -569,7 +722,7 @@ function renderMock(main) {
             ${wrong.length ? '<a class="duo-btn duo-green flex1" href="#quiz:review" data-replace>去错题急救站 ›</a>' : '<a class="duo-btn duo-green flex1" href="#quiz" data-back="#quiz">返回练习场</a>'}
           </footer>
         </div>`;
-      main.querySelector('[data-again]').onclick = () => { m = null; sessionStorage.removeItem(MOCK_KEY); draw(); };
+      main.querySelector('[data-again]').onclick = () => { m = null; try { sessionStorage.removeItem(mockKey); } catch (_) { /* ignore */ } draw(); };
       return;
     }
 
@@ -585,9 +738,9 @@ function renderMock(main) {
           ${qs.map((q, i) => {
             const choices = q.type === 'tf' ? [[true, '对 ✓'], [false, '错 ✗']] : q.options.map((o, k) => [k, o]);
             return `<div class="bite-card mock-q" data-id="${q.id}">
-              <div class="q-meta"><span class="q-idx">${i + 1}</span><span class="tag tag-blue">${TYPE[q.type]}</span><span class="tag tag-soft">${escapeHtml(q.ch)}</span></div>
+              <div class="q-meta"><span class="q-idx">${i + 1}</span><span class="tag tag-blue">${escapeHtml(subj.quizTypes[q.type] || q.type)}</span><span class="tag tag-soft">${escapeHtml(qGroupTag(q))}</span></div>
               <p class="mock-rev-q">${escapeHtml(q.q)}</p>
-              ${q.code ? `<div class="code-card"><pre class="cc-body"><code>${highlightJava(q.code)}</code></pre></div>` : ''}
+              ${q.code ? `<div class="code-card"><pre class="cc-body"><code>${hl(q.code)}</code></pre></div>` : ''}
               <div class="duo-choices ${q.type}">${choices.map(([v, l]) => `<button type="button" class="duo-choice ${m.answers[q.id] === v ? 'picked' : ''}" data-v="${v}">${escapeHtml(l)}</button>`).join('')}</div>
             </div>`;
           }).join('')}
@@ -609,7 +762,7 @@ function renderMock(main) {
       const b = e.target.closest('.duo-choice[data-v]');
       if (b) {
         const card = b.closest('.mock-q');
-        const q = QUIZ_QUESTIONS.find(x => x.id === card.dataset.id);
+        const q = subj.quiz.find(x => x.id === card.dataset.id);
         m.answers[q.id] = q.type === 'tf' ? b.dataset.v === 'true' : Number(b.dataset.v);
         card.querySelectorAll('.duo-choice').forEach(x => x.classList.toggle('picked', x === b));
         saveMock(m); count();
@@ -629,6 +782,8 @@ function renderMock(main) {
 // 全屏间隔记忆闪卡（#quiz:flash）
 // ============================================================================
 function renderFlash(main) {
+  const subj = getSubject();
+  const cards = subj.flashcards;
   let queue = dueCards().slice();
   let total = queue.length;
   let finished = 0;
@@ -638,7 +793,7 @@ function renderFlash(main) {
 
   const boxStats = () => {
     const b = [0, 0, 0, 0, 0];
-    FLASHCARDS.forEach((_, i) => { b[cardBox(i)]++; });
+    cards.forEach((_, i) => { b[cardBox(i)]++; });
     return b;
   };
 
@@ -649,13 +804,13 @@ function renderFlash(main) {
         <div class="immersive view-fade">
           <header class="im-top"><a href="#quiz" class="icon-circle" data-back="#quiz" aria-label="返回练习场">✕</a><div class="im-bar"><i style="width:100%"></i></div></header>
           <div class="im-stage"><div class="lesson-center celebrate-screen">
-            <div class="hero-mascot bounce">${mascotSvg('celebrate', 106)}</div>
+            <div class="hero-mascot bounce">${mascotSvg('celebrate', 106, subj.id)}</div>
             <h1 class="cel-title">${total ? '今日闪卡全部搞定！' : '今天没有到期闪卡啦'}</h1>
             <p class="cel-sub">${total ? `记住 ${okN} 张 · 没记住 ${badN} 张` : '记住的卡会在 1 / 2 / 4 / 7 天后再出现帮你巩固。'}</p>
-            <div class="box-bars">${['新', '1天', '2天', '4天', '7天'].map((l, i) => `<div><i style="height:${Math.max(6, (b[i] / FLASHCARDS.length) * 60)}px"></i><b>${b[i]}</b><small>${l}</small></div>`).join('')}</div>
+            <div class="box-bars">${['新', '1天', '2天', '4天', '7天'].map((l, i) => `<div><i style="height:${Math.max(6, (b[i] / cards.length) * 60)}px"></i><b>${b[i]}</b><small>${l}</small></div>`).join('')}</div>
           </div></div>
           <footer class="im-foot">
-            <button type="button" class="duo-btn duo-ghost" data-all>再刷全部 ${FLASHCARDS.length} 张</button>
+            <button type="button" class="duo-btn duo-ghost" data-all>再刷全部 ${cards.length} 张</button>
             <a class="duo-btn duo-green flex1" href="#quiz" data-back="#quiz">回到练习场</a>
           </footer>
         </div>`;
@@ -663,7 +818,7 @@ function renderFlash(main) {
     }
 
     const i = queue[0];
-    const c = FLASHCARDS[i];
+    const c = cards[i];
     const pct = total ? Math.round((finished / total) * 100) : 0;
     main.innerHTML = `
       <div class="immersive view-fade">
@@ -690,7 +845,7 @@ function renderFlash(main) {
   main.onclick = (e) => {
     const t = e.target;
     if (t.closest('[data-all]')) {
-      queue = shuffle(FLASHCARDS.map((_, i) => i)); total = queue.length; finished = okN = badN = 0; flipped = false; draw(); return;
+      queue = shuffle(cards.map((_, i) => i)); total = queue.length; finished = okN = badN = 0; flipped = false; draw(); return;
     }
     const r = t.closest('[data-rate]');
     if (r) {

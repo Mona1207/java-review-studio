@@ -1,7 +1,7 @@
 // ============================================================================
 // labs-visual.js — 8 个极简独立可视化实验室（列表页 + 单实验纯净子页）
 // ============================================================================
-import { hashOf, escapeHtml } from './core.js';
+import { hashOf, escapeHtml } from '../../core.js';
 
 export const SIM_LIST = [
   { id: 'scanner',   icon: '📥', tone: 'p-blue',  tag: '第1章',   title: 'Scanner 吃回车显微镜',   short: '对比有无 sc.nextLine() 的缓冲区指针移动' },
@@ -208,8 +208,8 @@ function renderDigitsSim(stage) {
       </div>
     </div>
 
-    <div class="table-wrap">
-      <table class="ref-table">
+    <div class="table-wrap rtable-matrix-wrap">
+      <table class="ref-table rtable-matrix">
         <thead><tr><th>轮次</th><th>n % 10</th><th>sum</th><th>rev</th><th>n /= 10</th></tr></thead>
         <tbody>
           ${rounds.map(r => `<tr><td>第 ${r.step} 轮</td><td><code>${r.d}</code></td><td>${r.sum}</td><td><strong>${r.rev}</strong></td><td><code>${r.nextN}</code></td></tr>`).join('')}
@@ -409,8 +409,8 @@ function renderAccessSim(stage) {
   const scopeLabel = scopes.find(s => s.key === selectedAccess.scope).label;
 
   stage.innerHTML = `
-    <div class="table-wrap">
-      <table class="ref-table">
+    <div class="table-wrap rtable-matrix-wrap">
+      <table class="ref-table rtable-matrix">
         <thead><tr><th>修饰符</th>${scopes.map(s => `<th>${s.label}</th>`).join('')}</tr></thead>
         <tbody>
           ${mods.map(m => `
@@ -547,3 +547,4 @@ function renderBinarySim(stage) {
   stage.querySelector('#bin-ok').onclick = () => { binMisaligned = false; renderBinarySim(stage); };
   stage.querySelector('#bin-bad').onclick = () => { binMisaligned = true; renderBinarySim(stage); };
 }
+export function stopSimAnim() {}

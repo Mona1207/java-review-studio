@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-subject="java">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#FFFFFF" id="meta-theme-color" />
-  <title>Java 拾光冒险 · 轻松闯关复习馆</title>
-  <meta name="description" content="Duolingo 式轻松闯关 Java 期末复习馆：S 型学习地图、一屏一卡片精讲、小咖白话讲原理、代码积木拼词与手敲默写、错题急救站、限时模考与间隔记忆闪卡。" />
+  <title>拾光闯关馆 · Java / 大学物理实验 / 离散数学</title>
+  <meta name="description" content="Duolingo 式三科轻松闯关期末复习馆：支持 Java 程序设计、大学物理实验、离散数学（屈婉玲第2版）自由切换，含一屏一卡片精讲、可视化互动实验室、分类真题库、闪卡与学习进度导入导出。" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%2358CC02'/%3E%3Cpath d='M16 26h24v13c0 7-5.4 13-12 13s-12-6-12-13V26z' fill='%23FFFFFF'/%3E%3Cpath d='M40 30h5.5a5 5 0 0 1 0 10H40' fill='none' stroke='%23FFFFFF' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M24 20c0-3 3-3 3-6M32 20c0-3 3-3 3-6' fill='none' stroke='%23FFC800' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -18,8 +18,8 @@
   <!-- Top Bar (hidden automatically in fullscreen immersive lessons) -->
   <header class="topbar" id="topbar">
     <div class="topbar-inner">
-      <a href="#hub" class="brand" aria-label="Java 拾光冒险首页">
-        <span class="brand-dot" aria-hidden="true">
+      <a href="#hub" class="brand" id="brand-link" aria-label="拾光闯关馆首页">
+        <span class="brand-dot" id="brand-dot" aria-hidden="true">
           <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
             <rect width="36" height="36" rx="11" fill="#58CC02" />
             <path d="M9 15h14v7c0 4-3.1 7-7 7s-7-3-7-7v-7z" fill="#FFFFFF" />
@@ -27,19 +27,19 @@
             <path d="M13.5 11.5c0-1.6 1.6-1.8 1.6-3.4M18 11.5c0-1.6 1.6-1.8 1.6-3.4" stroke="#FFC800" stroke-width="2.2" stroke-linecap="round" />
           </svg>
         </span>
-        <span class="brand-name">Java 拾光</span>
+        <span class="brand-name" id="brand-name">Java 拾光</span>
       </a>
 
       <nav class="desk-nav" aria-label="主导航">
         <a href="#hub" class="dn-item" data-tab-group="hub">🗺️ 闯关</a>
-        <a href="#labs" class="dn-item" data-tab-group="labs">💻 代码营</a>
+        <a href="#labs" class="dn-item" data-tab-group="labs" id="nav-camp-desk">💻 代码营</a>
         <a href="#quiz" class="dn-item" data-tab-group="quiz">🎯 练习场</a>
         <a href="#toolbox" class="dn-item" data-tab-group="toolbox">🧪 百宝箱</a>
       </nav>
 
       <div class="top-stats">
         <span class="stat-pill flame" title="连续学习天数">🔥 <b id="stat-streak">0</b></span>
-        <span class="stat-pill xp" title="累计经验值">⭐ <b id="stat-xp">0</b></span>
+        <span class="stat-pill xp" title="当前科目经验值">⭐ <b id="stat-xp">0</b></span>
         <button type="button" class="icon-circle" id="open-search-btn" title="搜索考点 (/)" aria-label="搜索考点">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         </button>
@@ -61,7 +61,7 @@
     </a>
     <a href="#labs" class="tab-item" data-tab-group="labs">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-      <span>代码</span>
+      <span id="nav-camp-mob">代码</span>
     </a>
     <a href="#quiz" class="tab-item" data-tab-group="quiz" id="tab-quiz">
       <span class="tab-ic-wrap">
@@ -81,18 +81,11 @@
     <div class="ov-sheet search-sheet">
       <div class="search-head">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <h2 id="search-modal-title" class="sr-only">全局搜索考点、代码与真题</h2>
-        <input type="search" id="global-search-input" placeholder="搜知识点、代码或真题：Scanner、protected、TreeSet..." autocomplete="off" />
+        <h2 id="search-modal-title" class="sr-only">全局搜索考点、公式代码与真题</h2>
+        <input type="search" id="global-search-input" placeholder="搜知识点、代码或真题..." autocomplete="off" />
         <button type="button" class="icon-circle" id="close-search-btn" aria-label="关闭搜索">✕</button>
       </div>
-      <div class="search-tags">
-        <button type="button" class="quick-tag" data-q="Scanner">Scanner</button>
-        <button type="button" class="quick-tag" data-q="protected">protected</button>
-        <button type="button" class="quick-tag" data-q="重写">重载vs重写</button>
-        <button type="button" class="quick-tag" data-q="TreeSet">TreeSet</button>
-        <button type="button" class="quick-tag" data-q="EOFException">二进制流</button>
-        <button type="button" class="quick-tag" data-q="Runnable">多线程</button>
-      </div>
+      <div class="search-tags" id="search-tags"></div>
       <div class="search-results" id="global-search-results"></div>
     </div>
   </div>

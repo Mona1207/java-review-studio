@@ -1,10 +1,10 @@
 // ============================================================================
-// view-code.js — 代码营（手绘代码 14 + 万能骨架 5）& 全屏代码剧场
-// 代码完整展开不折叠；批注 / 选词积木 / 变量追踪 / 自查清单均悬浮于底部便于对照
+// view-code.js — 三科通用实战营（手绘代码/实验公式/核心演算 + 万能骨架/答题模板/证明模板）
+// 完整展开不折叠；行内彩色注释标签 + 底部悬浮批注/选词积木/变量推演/自查清单随时对照
 // ============================================================================
 import {
-  ANNOTATED_LABS, CODING_TEMPLATES, state, save, bumpDaily, addXp,
-  makeCodeChoices, showToast, copyText, escapeHtml, highlightJava, norm, hashOf
+  getSubject, getSubjState, save, bumpDaily, addXp,
+  makeCodeChoices, showToast, copyText, escapeHtml, highlightContent, norm, hashOf
 } from './core.js';
 import { mascotSvg, speech } from './mascot.js';
 
@@ -38,7 +38,6 @@ function segmentTpl(tpl) {
   return parts;
 }
 
-// 让当前高亮代码行停留在悬浮提示坞上方的可视区域内，避免遮挡
 function ensureLineVisible(el) {
   if (!el) return;
   requestAnimationFrame(() => {
@@ -55,30 +54,34 @@ function ensureLineVisible(el) {
 }
 
 // ============================================================================
-// 代码营列表页（#labs 或 #templates）
+// 实战营列表页（#labs 或 #templates）
 // ============================================================================
 export function renderCodeHub(main, sub = 'labs') {
   stopLabTimer();
+  const subj = getSubject();
+  const st = getSubjState();
+  const labs = subj.labs;
+  const templates = subj.templates;
   const isTpl = sub === 'templates';
-  const labDone = state.doneLabs.length;
-  const tplDone = state.tplDone.length;
+  const labDone = st.doneLabs.length;
+  const tplDone = st.tplDone.length;
 
   let bodyHtml = '';
   if (!isTpl) {
     const parts = [];
-    ANNOTATED_LABS.forEach(l => { if (!parts.includes(l.part)) parts.push(l.part); });
+    labs.forEach(l => { if (!parts.includes(l.part)) parts.push(l.part); });
     bodyHtml = parts.map(p => {
-      const items = ANNOTATED_LABS.filter(l => l.part === p);
+      const items = labs.filter(l => l.part === p);
       return `
         <section class="code-group">
-          <div class="cg-head"><span>${escapeHtml(p)}</span><b>${items.filter(l => state.doneLabs.includes(l.id)).length}/${items.length}</b></div>
+          <div class="cg-head"><span>${escapeHtml(p)}</span><b>${items.filter(l => st.doneLabs.includes(l.id)).length}/${items.length}</b></div>
           <div class="card-stack">
             ${items.map(l => {
-              const ok = state.doneLabs.includes(l.id);
+              const ok = st.doneLabs.includes(l.id);
               const total = Object.keys(clozeMap(l)).length;
-              const c = (state.labCloze[l.id] || []).length;
+              const c = (st.labCloze[l.id] || []).length;
               return `<a class="camp-card ${ok ? 'done' : ''}" href="${hashOf('labs', l.id)}" data-enter>
-                <span class="cc-badge ${ok ? 'ok' : ''}">${ok ? '★' : l.codeId}</span>
+                <span class="cc-badge ${ok ? 'ok' : ''}">${ok ? '★' : escapeHtml(l.codeId)}</span>
                 <span class="cc-mid">
                   <b>${escapeHtml(stripExt(l.title))}</b>
                   <small>${escapeHtml(l.subtitle)}</small>
@@ -92,11 +95,11 @@ export function renderCodeHub(main, sub = 'labs') {
   } else {
     bodyHtml = `
       <div class="card-stack">
-        ${CODING_TEMPLATES.map(t => {
-          const ok = state.tplDone.includes(t.id);
-          const c = (state.tplCloze[t.id] || []).length;
+        ${templates.map(t => {
+          const ok = st.tplDone.includes(t.id);
+          const c = (st.tplCloze[t.id] || []).length;
           return `<a class="camp-card ${ok ? 'done' : ''}" href="${hashOf('templates', t.id)}" data-enter>
-            <span class="cc-badge blue ${ok ? 'ok' : ''}">${ok ? '★' : t.num.replace('模板 ', '')}</span>
+            <span class="cc-badge blue ${ok ? 'ok' : ''}">${ok ? '★' : escapeHtml(t.num.replace(/^模板\s*/, ''))}</span>
             <span class="cc-mid">
               <b>${escapeHtml(t.title)}</b>
               <small>${escapeHtml(t.usage)}</small>
@@ -109,11 +112,11 @@ export function renderCodeHub(main, sub = 'labs') {
 
   main.innerHTML = `
   <div class="view-fade hub-wrap">
-    ${speech('cool', '代码实战营', `<p>${isTpl ? '5 套大题万能骨架，用「积木拼词」练 2 遍，考场直接下笔！' : '14 篇手绘批注代码，完整代码不折叠，底部悬浮批注/选词随时对照！'}</p>`, 'compact')}
+    ${speech('cool', subj.campTitle, `<p>${escapeHtml(isTpl ? subj.campTipTpls : subj.campTipLabs)}</p>`, 'compact', subj.id)}
 
     <div class="pill-switch" role="tablist">
-      <a class="ps-btn ${!isTpl ? 'active' : ''}" href="#labs" data-replace>手绘代码 <b>${labDone}/${ANNOTATED_LABS.length}</b></a>
-      <a class="ps-btn ${isTpl ? 'active' : ''}" href="#templates" data-replace>万能骨架 <b>${tplDone}/${CODING_TEMPLATES.length}</b></a>
+      <a class="ps-btn ${!isTpl ? 'active' : ''}" href="#labs" data-replace>${escapeHtml(subj.labsLabel)} <b>${labDone}/${labs.length}</b></a>
+      <a class="ps-btn ${isTpl ? 'active' : ''}" href="#templates" data-replace>${escapeHtml(subj.tplsLabel)} <b>${tplDone}/${templates.length}</b></a>
     </div>
 
     ${bodyHtml}
@@ -121,21 +124,26 @@ export function renderCodeHub(main, sub = 'labs') {
 }
 
 // ============================================================================
-// 全屏手绘代码剧场（#labs:lab-1.1）
+// 全屏手绘代码 / 实验公式 / 核心演算剧场（#labs:<id>）
 // ============================================================================
 export function renderLabTheater(main, id) {
   stopLabTimer();
-  const lab = ANNOTATED_LABS.find(l => l.id === id) || ANNOTATED_LABS[0];
-  state.activeLabId = lab.id;
+  const subj = getSubject();
+  const st = getSubjState();
+  const labs = subj.labs;
+  const hl = (txt) => highlightContent(txt, subj.highlightKind);
+
+  const lab = labs.find(l => l.id === id) || labs[0];
+  st.activeLabId = lab.id;
   save();
-  const idx = ANNOTATED_LABS.indexOf(lab);
-  const next = ANNOTATED_LABS[idx + 1];
+  const idx = labs.indexOf(lab);
+  const next = labs[idx + 1];
   const map = clozeMap(lab);
   const blankLines = Object.keys(map).map(Number);
   const allTokens = Object.values(map);
   const noteOfLine = (ln) => lab.notes.findIndex(n => n.lines.includes(ln));
 
-  let mode = 'read';   // 'read' | 'cloze' | 'trace'
+  let mode = 'read';
   let noteIdx = 0;
   let dockOpen = true;
   let showInlineTags = true;
@@ -149,10 +157,10 @@ export function renderLabTheater(main, id) {
   let revealed = false;
   let predict = true;
 
-  const persisted = () => state.labCloze[lab.id] || (state.labCloze[lab.id] = []);
+  const persisted = () => st.labCloze[lab.id] || (st.labCloze[lab.id] = []);
   const activeBlankLine = () => blankLines.find(ln => !persisted().includes(ln) && !localLocked.has(ln));
   const getChoices = (ln) => {
-    if (!choicesCache[ln]) choicesCache[ln] = makeCodeChoices(map[ln], allTokens);
+    if (!choicesCache[ln]) choicesCache[ln] = makeCodeChoices(map[ln], allTokens, subj.id);
     return choicesCache[ln];
   };
 
@@ -162,8 +170,8 @@ export function renderLabTheater(main, id) {
       const arr = persisted();
       if (!arr.includes(ln)) { arr.push(ln); addXp(5); }
       const allDone = blankLines.every(k => arr.includes(k));
-      if (allDone && !state.doneLabs.includes(lab.id)) {
-        state.doneLabs.push(lab.id);
+      if (allDone && !st.doneLabs.includes(lab.id)) {
+        st.doneLabs.push(lab.id);
         addXp(30);
         bumpDaily('learn');
         showToast(`🎉 ${lab.codeId} 全部吃透！+30 XP`);
@@ -174,7 +182,7 @@ export function renderLabTheater(main, id) {
 
   const draw = (opts = {}) => {
     const keepY = opts.keepScroll ? window.scrollY : null;
-    const isDone = state.doneLabs.includes(lab.id);
+    const isDone = st.doneLabs.includes(lab.id);
     const doneCnt = persisted().filter(i => blankLines.includes(i)).length;
     let stage = '';
     let footer = '';
@@ -185,7 +193,7 @@ export function renderLabTheater(main, id) {
         <div class="float-dock">
           <div class="note-card tone-${n.color}">
             <div class="nc-top">
-              <span class="nc-line">${n.label}</span>
+              <span class="nc-line">${escapeHtml(n.label)}</span>
               <strong>${escapeHtml(n.title)}</strong>
               <span class="nc-idx">${noteIdx + 1}/${lab.notes.length}</span>
               <button type="button" class="dock-toggle" data-dock-toggle aria-label="收起悬浮批注">收起 ▾</button>
@@ -200,7 +208,7 @@ export function renderLabTheater(main, id) {
         </div>` : `
         <div class="float-dock collapsed">
           <button type="button" class="dock-pill tone-${n.color}" data-dock-toggle>
-            <span class="nc-line">${n.label}</span>
+            <span class="nc-line">${escapeHtml(n.label)}</span>
             <b>${escapeHtml(n.title)}</b>
             <span>展开批注 ▴</span>
           </button>
@@ -210,7 +218,7 @@ export function renderLabTheater(main, id) {
         <div class="lesson-stack">
           <div class="code-card">
             <div class="cc-head">
-              <span>${lab.codeId} ${escapeHtml(stripExt(lab.title))}</span>
+              <span>${escapeHtml(lab.codeId)} ${escapeHtml(stripExt(lab.title))}</span>
               <div class="cc-head-acts">
                 <button type="button" class="mini-pill-btn ${showInlineTags ? 'on' : ''}" data-toggle-tags>注释:${showInlineTags ? '开' : '关'}</button>
                 <button type="button" class="mini-pill-btn" data-copy>复制</button>
@@ -222,15 +230,10 @@ export function renderLabTheater(main, id) {
                 const ni = noteOfLine(ln);
                 const act = n && n.lines.includes(ln);
                 const startNotes = showInlineTags
-                  ? lab.notes.map((note, idx) => ({ note, idx })).filter(x => x.note.lines[0] === ln)
+                  ? lab.notes.map((note, k) => ({ note, idx: k })).filter(x => x.note.lines[0] === ln)
                   : [];
-                const chipsHtml = startNotes.map(({ note, idx }) =>
-                  `<button type="button" class="cl-note-chip tone-${note.color} ${idx === noteIdx ? 'active' : ''}" data-pick-ni="${idx}" title="点击查看详细批注">// ${escapeHtml(note.title)}</button>`
-                ).join('');
-                return `<div class="cl ${ni >= 0 ? `has-n nc-${lab.notes[ni].color}` : ''} ${act ? `act-${n.color}` : ''}" data-ni="${ni}">
-                  <span class="cl-no">${String(ln).padStart(2, '0')}</span>
-                  <span class="cl-tx">${highlightJava(line) || ' '}${chipsHtml}</span>
-                </div>`;
+                const chipsHtml = startNotes.map(({ note, idx: k }) => `<button type="button" class="cl-note-chip tone-${note.color} ${k === noteIdx ? 'active' : ''}" data-pick-ni="${k}" title="点击查看详细批注">// ${escapeHtml(note.title)}</button>`).join('');
+                return `<div class="cl ${ni >= 0 ? `has-n nc-${lab.notes[ni].color}` : ''} ${act ? `act-${n.color}` : ''}" data-ni="${ni}"><span class="cl-no">${String(ln).padStart(2, '0')}</span><span class="cl-tx">${hl(line) || ' '}${chipsHtml}</span></div>`;
               }).join('')}
             </div>
           </div>
@@ -238,26 +241,25 @@ export function renderLabTheater(main, id) {
           <div class="mini-tip">💡 考场避坑：${escapeHtml(lab.tip)}</div>
           ${dockHtml}
         </div>`;
-      footer = `<button type="button" class="duo-btn duo-green btn-block" data-mode="cloze">看懂了，去拼词默写 →</button>`;
+      footer = `<button type="button" class="duo-btn duo-green btn-block" data-mode="cloze">${escapeHtml(subj.labBtnText)}</button>`;
     } else if (mode === 'cloze') {
       const curLn = activeBlankLine();
       const allDone = curLn === undefined;
       const dockHtml = allDone ? `
         <div class="float-dock">
           <div class="cel-mini">
-            ${mascotSvg('celebrate', 58)}
-            <div><strong>🎉 ${isDone ? '本篇已吃透！' : '练习完成！'}</strong><p>${isDone ? '再去「追踪」里手算一遍变量吧。' : '刚才开着提示练了一遍，点「重做」关提示来拿通关！'}</p></div>
+            ${mascotSvg('celebrate', 58, subj.id)}
+            <div><strong>🎉 ${isDone ? '本篇已吃透！' : '练习完成！'}</strong><p>${isDone ? `再去「${subj.traceTabLabel}」里逐步走一遍吧。` : '刚才开着提示练了一遍，点「重做」关提示来拿通关！'}</p></div>
           </div>
         </div>` : inputStyle === 'tiles' ? (dockOpen ? `
         <div class="float-dock">
           <div class="tile-zone">
             <div class="tz-bar">
-              <span class="tz-head">第 ${curLn + 1} 行该填入哪块代码？</span>
+              <span class="tz-head">第 ${curLn + 1} 行该填入哪一块？</span>
               <button type="button" class="dock-toggle" data-dock-toggle>收起 ▾</button>
             </div>
             <div class="tile-grid">
-              ${getChoices(curLn).map(c => `
-                <button type="button" class="code-tile ${wrongTile === c ? 'shake' : ''}" data-tile="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}
+              ${getChoices(curLn).map(c => `<button type="button" class="code-tile ${wrongTile === c ? 'shake' : ''}" data-tile="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}
             </div>
           </div>
         </div>` : `
@@ -279,26 +281,26 @@ export function renderLabTheater(main, id) {
 
           <div class="code-card">
             <div class="cc-head">
-              <span>${inputStyle === 'tiles' ? '对照完整代码，点底部悬浮积木填空' : '手敲关键代码（忽略空格，对即锁定）'}</span>
+              <span>${inputStyle === 'tiles' ? '对照完整内容，点底部悬浮积木填空' : '手敲关键语句（忽略空格，对即锁定）'}</span>
               ${inputStyle === 'type' ? `<button type="button" class="mini-pill-btn ${peek ? 'on' : ''}" data-peek>提示:${peek ? '开' : '关'}</button>` : ''}
             </div>
             <div class="code-lines" id="cloze-lines">
               ${lab.lines.map((line, i) => {
-                let html = highlightJava(line);
+                let html = hl(line);
                 if (map[i] !== undefined) {
                   const tok = map[i];
                   const at = line.indexOf(tok);
                   const b = line.slice(0, at);
                   const a = line.slice(at + tok.length);
                   if (persisted().includes(i)) {
-                    html = `${highlightJava(b)}<span class="slot-ok">${escapeHtml(tok)}</span>${highlightJava(a)}`;
+                    html = `${hl(b)}<span class="slot-ok">${escapeHtml(tok)}</span>${hl(a)}`;
                   } else if (localLocked.has(i)) {
-                    html = `${highlightJava(b)}<span class="slot-ok peek">${escapeHtml(tok)}</span>${highlightJava(a)}`;
+                    html = `${hl(b)}<span class="slot-ok peek">${escapeHtml(tok)}</span>${hl(a)}`;
                   } else if (inputStyle === 'tiles') {
                     const isAct = i === curLn;
-                    html = `${highlightJava(b)}<span class="slot-wait ${isAct ? 'active' : ''}">${isAct ? '  ?  ' : '···'}</span>${highlightJava(a)}`;
+                    html = `${hl(b)}<span class="slot-wait ${isAct ? 'active' : ''}">${isAct ? '  ?  ' : '···'}</span>${hl(a)}`;
                   } else {
-                    html = `${highlightJava(b)}<input type="text" class="slot-input" data-line="${i}" size="${Math.max(7, tok.length + 1)}" placeholder="${peek ? escapeHtml(tok) : '?'}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />${highlightJava(a)}`;
+                    html = `${hl(b)}<input type="text" class="slot-input" data-line="${i}" size="${Math.max(7, tok.length + 1)}" placeholder="${peek ? escapeHtml(tok) : '?'}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />${hl(a)}`;
                   }
                 }
                 return `<div class="cl ${inputStyle === 'tiles' && i === curLn ? 'act-indigo' : ''}"><span class="cl-no">${String(i + 1).padStart(2, '0')}</span><span class="cl-tx">${html || ' '}</span></div>`;
@@ -310,39 +312,39 @@ export function renderLabTheater(main, id) {
         </div>`;
 
       footer = allDone
-        ? `<button type="button" class="duo-btn duo-blue flex1" data-mode="trace">去手算追踪 ›</button>
+        ? `<button type="button" class="duo-btn duo-blue flex1" data-mode="trace">${escapeHtml(subj.traceBtnText)}</button>
            ${next ? `<a class="duo-btn duo-green flex1" href="${hashOf('labs', next.id)}" data-replace>下一篇 ›</a>` : ''}`
         : `<button type="button" class="duo-btn duo-ghost" data-mode="read">看批注</button>
-           <button type="button" class="duo-btn duo-blue flex1" data-mode="trace">去手算追踪 ›</button>`;
+           <button type="button" class="duo-btn duo-blue flex1" data-mode="trace">${escapeHtml(subj.traceBtnText)}</button>`;
     } else {
-      const steps = lab.traceSteps;
-      const cur = steps[step];
+      const steps = lab.traceSteps || [];
+      const cur = steps[step] || { line: 1, vars: {}, text: '本篇已完成核心推导。' };
       const covered = predict && !revealed && !timer;
       const dockHtml = dockOpen ? `
         <div class="float-dock">
           ${covered ? `
             <div class="predict-card">
-              ${mascotSvg('thinking', 52)}
+              ${mascotSvg('thinking', 52, subj.id)}
               <div>
-                <strong>L${String(cur.line).padStart(2, '0')} 跑完后，变量怎么变？</strong>
-                <p>先在脑子里算一下</p>
+                <strong>L${String(cur.line).padStart(2, '0')} 这一步怎么变？</strong>
+                <p>先在脑子里推算一下</p>
               </div>
               <button type="button" class="duo-btn duo-blue btn-sm" data-tr="reveal">揭晓</button>
               <button type="button" class="dock-toggle" data-dock-toggle aria-label="收起">▾</button>
             </div>` : `
             <div class="trace-result-card">
               <div class="tz-bar">
-                <span class="tz-head">L${String(cur.line).padStart(2, '0')} 执行后状态 · 第 ${step + 1}/${steps.length} 步</span>
+                <span class="tz-head">L${String(cur.line).padStart(2, '0')} 推演状态 · 第 ${step + 1}/${steps.length} 步</span>
                 <button type="button" class="dock-toggle" data-dock-toggle>收起 ▾</button>
               </div>
-              <div class="var-row">${Object.entries(cur.vars).map(([k, v]) => `<span class="v-chip"><b>${escapeHtml(k)}</b> = ${escapeHtml(v)}</span>`).join('') || '<span class="slide-hint">暂无变量变化</span>'}</div>
+              <div class="var-row">${Object.entries(cur.vars || {}).map(([k, v]) => `<span class="v-chip"><b>${escapeHtml(k)}</b> = ${escapeHtml(v)}</span>`).join('') || '<span class="slide-hint">本步为状态准备</span>'}</div>
               <p class="tr-exp">${escapeHtml(cur.text)}</p>
               ${cur.out ? `<pre class="tr-out">${escapeHtml(cur.out)}</pre>` : ''}
             </div>`}
         </div>` : `
         <div class="float-dock collapsed">
           <button type="button" class="dock-pill" data-dock-toggle>
-            <b>L${String(cur.line).padStart(2, '0')} 变量追踪 (${step + 1}/${steps.length})</b>
+            <b>L${String(cur.line).padStart(2, '0')} ${escapeHtml(subj.traceTabLabel)} (${step + 1}/${steps.length})</b>
             <span>展开 ▴</span>
           </button>
         </div>`;
@@ -355,9 +357,9 @@ export function renderLabTheater(main, id) {
           </div>
 
           <div class="code-card">
-            <div class="cc-head"><span>完整代码（黄色高亮 = 当前执行行）</span></div>
+            <div class="cc-head"><span>完整内容（黄色高亮 = 当前执行行）</span></div>
             <div class="code-lines" id="trace-lines">
-              ${lab.lines.map((line, i) => `<div class="cl ${cur.line === i + 1 ? 'trace-hi' : ''}"><span class="cl-no">${String(i + 1).padStart(2, '0')}</span><span class="cl-tx">${highlightJava(line) || ' '}</span></div>`).join('')}
+              ${lab.lines.map((line, i) => `<div class="cl ${cur.line === i + 1 ? 'trace-hi' : ''}"><span class="cl-no">${String(i + 1).padStart(2, '0')}</span><span class="cl-tx">${hl(line) || ' '}</span></div>`).join('')}
             </div>
           </div>
 
@@ -367,17 +369,17 @@ export function renderLabTheater(main, id) {
       footer = `
         <button type="button" class="duo-btn duo-ghost" data-tr="prev" ${step === 0 ? 'disabled' : ''}>‹</button>
         <button type="button" class="duo-btn duo-blue" data-tr="play">${timer ? '暂停' : '自动'}</button>
-        <button type="button" class="duo-btn duo-green flex1" data-tr="next" ${step === steps.length - 1 ? 'disabled' : ''}>${step === steps.length - 1 ? '已是最后一步' : '下一步 ›'}</button>`;
+        <button type="button" class="duo-btn duo-green flex1" data-tr="next" ${step >= steps.length - 1 ? 'disabled' : ''}>${step >= steps.length - 1 ? '已是最后一步' : '下一步 ›'}</button>`;
     }
 
     main.innerHTML = `
       <div class="immersive code-theater view-fade">
         <header class="im-top">
-          <a href="#labs" class="icon-circle" data-back="#labs" aria-label="返回代码营">✕</a>
+          <a href="#labs" class="icon-circle" data-back="#labs" aria-label="返回列表">✕</a>
           <div class="im-modes">
             <button type="button" class="${mode === 'read' ? 'active' : ''}" data-mode="read">批注</button>
             <button type="button" class="${mode === 'cloze' ? 'active' : ''}" data-mode="cloze">拼词 ${isDone ? '✓' : `${doneCnt}/${blankLines.length}`}</button>
-            <button type="button" class="${mode === 'trace' ? 'active' : ''}" data-mode="trace">追踪</button>
+            <button type="button" class="${mode === 'trace' ? 'active' : ''}" data-mode="trace">${escapeHtml(subj.traceTabLabel)}</button>
           </div>
         </header>
         <div class="im-stage">${stage}</div>
@@ -436,7 +438,7 @@ export function renderLabTheater(main, id) {
     if (t.closest('[data-toggle-style]')) { inputStyle = inputStyle === 'tiles' ? 'type' : 'tiles'; wrongTile = ''; draw({ keepScroll: true }); return; }
     if (t.closest('[data-peek]')) { peek = !peek; draw({ keepScroll: true }); return; }
     if (t.closest('[data-reset-cloze]')) {
-      state.labCloze[lab.id] = []; localLocked.clear(); wrongTile = ''; dockOpen = true; save(); showToast('已重置，重新挑战！'); draw({ keepScroll: true, scrollActive: true }); return;
+      st.labCloze[lab.id] = []; localLocked.clear(); wrongTile = ''; dockOpen = true; save(); showToast('已重置，重新挑战！'); draw({ keepScroll: true, scrollActive: true }); return;
     }
 
     const tile = t.closest('[data-tile]');
@@ -450,7 +452,7 @@ export function renderLabTheater(main, id) {
         draw({ keepScroll: true, scrollActive: true });
       } else {
         wrongTile = val;
-        showToast('再看看这行的语法细节！');
+        showToast('再看看这行的细节！');
         draw({ keepScroll: true });
       }
       return;
@@ -459,7 +461,7 @@ export function renderLabTheater(main, id) {
     const tr = t.closest('[data-tr]');
     if (tr) {
       const a = tr.dataset.tr;
-      const steps = lab.traceSteps;
+      const steps = lab.traceSteps || [];
       if (a === 'reveal') { revealed = true; dockOpen = true; draw({ keepScroll: true }); }
       else if (a === 'prev') { stopLabTimer(); step = Math.max(0, step - 1); revealed = false; dockOpen = true; draw({ keepScroll: true, scrollActive: true }); }
       else if (a === 'next') { stopLabTimer(); step = Math.min(steps.length - 1, step + 1); revealed = false; dockOpen = true; draw({ keepScroll: true, scrollActive: true }); }
@@ -480,15 +482,20 @@ export function renderLabTheater(main, id) {
 }
 
 // ============================================================================
-// 全屏万能骨架拼搭（#templates:tpl-01）
+// 全屏万能骨架 / 答题模板 / 证明模板拼搭（#templates:<id>）
 // ============================================================================
 export function renderTemplateTheater(main, id) {
   stopLabTimer();
-  const tpl = CODING_TEMPLATES.find(t => t.id === id) || CODING_TEMPLATES[0];
-  state.activeTemplateId = tpl.id;
+  const subj = getSubject();
+  const st = getSubjState();
+  const templates = subj.templates;
+  const hl = (txt) => highlightContent(txt, subj.highlightKind);
+
+  const tpl = templates.find(t => t.id === id) || templates[0];
+  st.activeTemplateId = tpl.id;
   save();
-  const idx = CODING_TEMPLATES.indexOf(tpl);
-  const next = CODING_TEMPLATES[idx + 1];
+  const idx = templates.indexOf(tpl);
+  const next = templates[idx + 1];
   const parts = segmentTpl(tpl);
   const blankIds = parts.filter(p => p.blank !== undefined).map(p => p.blank);
   const allAns = tpl.blanks.map(b => b.answer);
@@ -501,10 +508,10 @@ export function renderTemplateTheater(main, id) {
   const cache = {};
   let wrongTile = '';
 
-  const locked = () => state.tplCloze[tpl.id] || (state.tplCloze[tpl.id] = []);
+  const locked = () => st.tplCloze[tpl.id] || (st.tplCloze[tpl.id] = []);
   const activeBlank = () => blankIds.find(b => !locked().includes(b) && !local.has(b));
   const getChoices = (bIdx) => {
-    if (!cache[bIdx]) cache[bIdx] = makeCodeChoices(tpl.blanks[bIdx].answer, allAns);
+    if (!cache[bIdx]) cache[bIdx] = makeCodeChoices(tpl.blanks[bIdx].answer, allAns, subj.id);
     return cache[bIdx];
   };
   const lockBlank = (bIdx, fromPeek = false) => {
@@ -512,8 +519,8 @@ export function renderTemplateTheater(main, id) {
     else {
       const L = locked();
       if (!L.includes(bIdx)) { L.push(bIdx); addXp(5); }
-      if (blankIds.every(k => L.includes(k)) && !state.tplDone.includes(tpl.id)) {
-        state.tplDone.push(tpl.id);
+      if (blankIds.every(k => L.includes(k)) && !st.tplDone.includes(tpl.id)) {
+        st.tplDone.push(tpl.id);
         addXp(30);
         bumpDaily('learn');
         showToast(`🎉 ${tpl.num} 已掌握！+30 XP`);
@@ -524,7 +531,7 @@ export function renderTemplateTheater(main, id) {
 
   const draw = (opts = {}) => {
     const keepY = opts.keepScroll ? window.scrollY : null;
-    const isDone = state.tplDone.includes(tpl.id);
+    const isDone = st.tplDone.includes(tpl.id);
     const cnt = locked().filter(k => blankIds.includes(k)).length;
     let stage = '';
     let footer = '';
@@ -551,10 +558,10 @@ export function renderTemplateTheater(main, id) {
         <div class="lesson-stack">
           <div class="code-card">
             <div class="cc-head">
-              <span>${tpl.num} · ${escapeHtml(tpl.title)}</span>
+              <span>${escapeHtml(tpl.num)} · ${escapeHtml(tpl.title)}</span>
               <button type="button" class="mini-pill-btn" data-copy>复制</button>
             </div>
-            <pre class="cc-body"><code>${highlightJava(tpl.code)}</code></pre>
+            <pre class="cc-body"><code>${hl(tpl.code)}</code></pre>
           </div>
           ${checkDock}
         </div>`;
@@ -563,7 +570,7 @@ export function renderTemplateTheater(main, id) {
       const curB = activeBlank();
       const allDone = curB === undefined;
       const codeHtml = parts.map(p => {
-        if (p.blank === undefined) return highlightJava(p.text);
+        if (p.blank === undefined) return hl(p.text);
         const b = tpl.blanks[p.blank];
         if (locked().includes(p.blank)) return `<span class="slot-ok">${escapeHtml(b.target)}</span>`;
         if (local.has(p.blank)) return `<span class="slot-ok peek">${escapeHtml(b.target)}</span>`;
@@ -577,8 +584,8 @@ export function renderTemplateTheater(main, id) {
       const dockHtml = allDone ? `
         <div class="float-dock">
           <div class="cel-mini">
-            ${mascotSvg('celebrate', 58)}
-            <div><strong>🎉 ${isDone ? '骨架已掌握！' : '练习完成！'}</strong><p>考场上就按这个结构稳稳下笔。</p></div>
+            ${mascotSvg('celebrate', 58, subj.id)}
+            <div><strong>🎉 ${isDone ? '模板已掌握！' : '练习完成！'}</strong><p>考场上就按这个结构稳稳拿分。</p></div>
           </div>
         </div>` : inputStyle === 'tiles' ? (dockOpen ? `
         <div class="float-dock">
@@ -610,7 +617,7 @@ export function renderTemplateTheater(main, id) {
 
           <div class="code-card">
             <div class="cc-head">
-              <span>${tpl.num} 默写台</span>
+              <span>${escapeHtml(tpl.num)} 默写台</span>
               ${inputStyle === 'type' ? `<button type="button" class="mini-pill-btn ${peek ? 'on' : ''}" data-peek>提示:${peek ? '开' : '关'}</button>` : ''}
             </div>
             <pre class="cc-body" id="tpl-code"><code>${codeHtml}</code></pre>
@@ -621,17 +628,17 @@ export function renderTemplateTheater(main, id) {
 
       footer = allDone && next
         ? `<a class="duo-btn duo-ghost" href="#templates" data-back="#templates">回列表</a>
-           <a class="duo-btn duo-green flex1" href="${hashOf('templates', next.id)}" data-replace>下一套骨架 ›</a>`
-        : `<button type="button" class="duo-btn duo-ghost" data-mode="read">看完整骨架</button>
+           <a class="duo-btn duo-green flex1" href="${hashOf('templates', next.id)}" data-replace>下一套模板 ›</a>`
+        : `<button type="button" class="duo-btn duo-ghost" data-mode="read">看完整模板</button>
            <a class="duo-btn duo-blue flex1" href="#templates" data-back="#templates">完成返回</a>`;
     }
 
     main.innerHTML = `
       <div class="immersive code-theater view-fade">
         <header class="im-top">
-          <a href="#templates" class="icon-circle" data-back="#templates" aria-label="返回骨架列表">✕</a>
+          <a href="#templates" class="icon-circle" data-back="#templates" aria-label="返回模板列表">✕</a>
           <div class="im-modes">
-            <button type="button" class="${mode === 'read' ? 'active' : ''}" data-mode="read">看骨架</button>
+            <button type="button" class="${mode === 'read' ? 'active' : ''}" data-mode="read">看模板</button>
             <button type="button" class="${mode === 'cloze' ? 'active' : ''}" data-mode="cloze">拼默写 ${isDone ? '✓' : `${cnt}/${blankIds.length}`}</button>
           </div>
         </header>
@@ -672,7 +679,7 @@ export function renderTemplateTheater(main, id) {
     if (t.closest('[data-copy]')) { copyText(tpl.code); return; }
     if (t.closest('[data-toggle-style]')) { inputStyle = inputStyle === 'tiles' ? 'type' : 'tiles'; wrongTile = ''; draw({ keepScroll: true }); return; }
     if (t.closest('[data-peek]')) { peek = !peek; draw({ keepScroll: true }); return; }
-    if (t.closest('[data-reset]')) { state.tplCloze[tpl.id] = []; local.clear(); wrongTile = ''; dockOpen = true; save(); showToast('已清空，重新默写'); draw({ keepScroll: true, scrollActive: true }); return; }
+    if (t.closest('[data-reset]')) { st.tplCloze[tpl.id] = []; local.clear(); wrongTile = ''; dockOpen = true; save(); showToast('已清空，重新默写'); draw({ keepScroll: true, scrollActive: true }); return; }
     const tile = t.closest('[data-tile]');
     if (tile) {
       const curB = activeBlank();

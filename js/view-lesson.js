@@ -1,31 +1,30 @@
 // ============================================================================
-// view-lesson.js — 全屏 Duolingo 式微卡片精讲课（一屏只做一件事 + 速览抽屉）
+// view-lesson.js — 三科通用全屏 Duolingo 式微卡片精讲课（一屏一卡片 + 智能响应式表格 + SVG 图解）
 // 掌握条件：随堂题答对 + 2 道闭卷回想答出 → 通关 +30 XP
 // ============================================================================
 import {
-  ALL_SECTIONS, DEEP, state, save, secState, secSteps, secPracticeProgress, sectionPractices, isSecMastered,
-  bumpDaily, addXp, showToast, copyText, escapeHtml, highlightJava, tagHtml, hashOf
+  getSubject, getSubjState, save, secState, secSteps, secPracticeProgress, sectionPractices, isSecMastered,
+  bumpDaily, addXp, showToast, copyText, escapeHtml, highlightContent, renderSmartTable, tagHtml, hashOf
 } from './core.js';
 import { mascotSvg, speech } from './mascot.js';
 
-const strip = t => t.replace(/^\d+\.\d+\s*/, '');
+const stripNum = t => t.replace(/^\d+\.\d+\s*/, '');
 
 function buildSlides(sec, deep) {
   const slides = [];
   slides.push({ type: 'intro' });
   if (deep?.explain) slides.push({ type: 'explain' });
 
-  // 每屏最多放 2 条核心要点，彻底告别拥挤
   const pts = sec.points || [];
   for (let i = 0; i < pts.length; i += 2) {
     slides.push({ type: 'points', items: pts.slice(i, i + 2), from: i + 1, total: pts.length });
   }
+  if (sec.diagramHtml) slides.push({ type: 'diagram' });
   if (sec.table) slides.push({ type: 'table' });
-  if (sec.code) slides.push({ type: 'code' });
+  if (sec.code || sec.formulaCard) slides.push({ type: 'code' });
   if (deep?.pitfalls?.length) slides.push({ type: 'pitfalls', items: deep.pitfalls });
   if (sec.callout) slides.push({ type: 'callout' });
 
-  // 每节 3 道精选不同考法课后闯关题（一屏一题）
   const practices = sectionPractices(sec);
   practices.forEach((item, pIdx) => slides.push({ type: 'practice', item, pIdx, pTotal: practices.length }));
 
@@ -36,48 +35,55 @@ function buildSlides(sec, deep) {
   return slides;
 }
 
-function quickOverviewHtml(sec, deep) {
+function quickOverviewHtml(subj, sec, deep) {
+  const codeText = sec.code || sec.formulaCard || '';
+  const codeTitle = sec.codeTitle || sec.formulaTitle || subj.codeCardTag;
+  const refText = sec.subSections || sec.bookRef || '';
   return `
     <div class="ov-sheet">
       <div class="ov-head">
         <div>
-          <span class="ov-kicker">${escapeHtml(sec.chapter.title)} · ${sec.id}</span>
-          <h3>${escapeHtml(strip(sec.title))}</h3>
+          <span class="ov-kicker">${escapeHtml(sec.chapter.title)} · ${escapeHtml(subj.stoneNum(sec))}</span>
+          <h3>${escapeHtml(stripNum(sec.title))}</h3>
         </div>
         <button type="button" class="icon-circle" data-close-ov aria-label="关闭速览">✕</button>
       </div>
       <div class="ov-body">
+        ${refText ? `<div class="textbook-chip" style="margin:0;align-self:flex-start">📖 ${escapeHtml(refText)}</div>` : ''}
         ${deep ? `<div class="ov-mnemonic"><b>口诀</b> ${escapeHtml(deep.mnemonic)}</div>` : ''}
         <ul class="ov-list">
           ${sec.points.map(p => `<li>${p.tags.map(tagHtml).join('')}${p.html}</li>`).join('')}
         </ul>
-        ${deep?.explain ? `<div class="ov-box"><b>通俗讲解</b><p>${escapeHtml(deep.explain)}</p></div>` : ''}
-        ${sec.table ? `
-          <div class="table-wrap"><table class="ref-table">
-            <thead><tr>${sec.table.headers.map(h => `<th>${h}</th>`).join('')}</tr></thead>
-            <tbody>${sec.table.rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody>
-          </table></div>` : ''}
-        ${sec.code ? `
-          <div class="code-card"><div class="cc-head"><span>${escapeHtml(sec.codeTitle || '代码示例')}</span><button type="button" class="mini-pill-btn" data-copy>复制</button></div>
-          <pre class="cc-body"><code>${highlightJava(sec.code)}</code></pre></div>` : ''}
+        ${deep?.explain ? `<div class="ov-box"><b>${escapeHtml(subj.mascotName)}白话讲原理</b><p>${escapeHtml(deep.explain)}</p></div>` : ''}
+        ${sec.diagramHtml ? `<div class="ov-diagram">${sec.diagramHtml}</div>` : ''}
+        ${sec.table ? renderSmartTable(sec.table, { matrix: !!sec.tableMatrix }) : ''}
+        ${codeText ? `
+          <div class="code-card"><div class="cc-head"><span>${escapeHtml(codeTitle)}</span><button type="button" class="mini-pill-btn" data-copy>复制</button></div>
+          <pre class="cc-body"><code>${highlightContent(codeText, subj.highlightKind)}</code></pre></div>` : ''}
         ${sec.callout ? `<div class="callout callout-${sec.callout.type}"><span class="callout-title">${sec.callout.title}</span>${sec.callout.text}</div>` : ''}
       </div>
     </div>`;
 }
 
 export function renderLesson(main, id) {
-  const idx = ALL_SECTIONS.findIndex(s => s.id === id);
-  const sec = ALL_SECTIONS[idx >= 0 ? idx : 0];
-  const deep = DEEP[sec.id];
-  const next = ALL_SECTIONS[idx + 1];
-  state.activeSectionId = sec.id;
+  const subj = getSubject();
+  const stRoot = getSubjState();
+  const idx = subj.allSections.findIndex(s => s.id === id);
+  const sec = subj.allSections[idx >= 0 ? idx : 0];
+  const deep = subj.deep[sec.id];
+  const next = subj.allSections[idx + 1];
+  const codeText = sec.code || sec.formulaCard || '';
+  const codeTitle = sec.codeTitle || sec.formulaTitle || subj.codeCardTag;
+  const refText = sec.subSections || sec.bookRef || '';
+  const secNum = subj.stoneNum(sec);
+
+  stRoot.activeSectionId = sec.id;
   save();
 
   const slides = buildSlides(sec, deep);
   let cur = 0;
   let earnedXp = 0;
-  // 每页局部状态
-  let practiceState = null; // null | { ok, chosen }
+  let practiceState = null;
   let recallRevealed = false;
   const pitOpened = new Set();
 
@@ -93,7 +99,7 @@ export function renderLesson(main, id) {
       earnedXp += 30;
       bumpDaily('learn');
       save();
-      showToast(`🎉 ${sec.id} 已真正掌握！+30 XP`);
+      showToast(`🎉 第 ${secNum} 关已真正掌握！+30 XP`);
     }
   };
 
@@ -106,9 +112,10 @@ export function renderLesson(main, id) {
     if (sl.type === 'intro') {
       stage = `
         <div class="lesson-center">
-          <div class="hero-mascot">${mascotSvg('happy', 108)}</div>
-          <span class="lesson-kicker">${escapeHtml(sec.chapter.shortTitle)} · 第 ${sec.id} 关</span>
-          <h1 class="lesson-title">${escapeHtml(strip(sec.title))}</h1>
+          <div class="hero-mascot">${mascotSvg('happy', 108, subj.id)}</div>
+          <span class="lesson-kicker">${escapeHtml(sec.chapter.shortTitle)} · 第 ${escapeHtml(secNum)} 关</span>
+          <h1 class="lesson-title">${escapeHtml(stripNum(sec.title))}</h1>
+          ${refText ? `<div class="textbook-chip" style="margin:0">📖 ${escapeHtml(refText)}</div>` : ''}
           <p class="lesson-goal">${escapeHtml(sec.goal)}</p>
           ${deep ? `<div class="mnemonic-pill"><span class="mp-badge">先记口诀</span><p>${escapeHtml(deep.mnemonic)}</p></div>` : ''}
         </div>`;
@@ -117,7 +124,7 @@ export function renderLesson(main, id) {
       stage = `
         <div class="lesson-stack">
           <span class="card-tag tag-blue">通俗理解</span>
-          ${speech('thinking', '小咖讲原理', `<p>${escapeHtml(deep.explain)}</p>`)}
+          ${speech('thinking', `${subj.mascotName}讲原理`, `<p>${escapeHtml(deep.explain)}</p>`, '', subj.id)}
         </div>`;
       footer = `<button type="button" class="duo-btn duo-ghost" data-prev>上一步</button>
         <button type="button" class="duo-btn duo-green flex1" data-next>明白了，继续 ›</button>`;
@@ -133,30 +140,37 @@ export function renderLesson(main, id) {
         </div>`;
       footer = `<button type="button" class="duo-btn duo-ghost" data-prev>上一步</button>
         <button type="button" class="duo-btn duo-green flex1" data-next>继续 ›</button>`;
+    } else if (sl.type === 'diagram') {
+      stage = `
+        <div class="lesson-stack">
+          <span class="card-tag tag-blue">图形秒懂</span>
+          <h2 class="slide-h2">${escapeHtml(sec.diagramTitle || '直观结构图解')}</h2>
+          ${sec.diagramHtml}
+          <p class="slide-hint">把抽象关系画成图，考场脑中直接浮现结构！</p>
+        </div>`;
+      footer = `<button type="button" class="duo-btn duo-ghost" data-prev>上一步</button>
+        <button type="button" class="duo-btn duo-green flex1" data-next>看懂图示，继续 ›</button>`;
     } else if (sl.type === 'table') {
       stage = `
         <div class="lesson-stack">
           <span class="card-tag tag-blue">一图速查</span>
           <h2 class="slide-h2">${escapeHtml(sec.tableTitle || '速查对比表')}</h2>
-          <div class="table-wrap"><table class="ref-table">
-            <thead><tr>${sec.table.headers.map(h => `<th>${h}</th>`).join('')}</tr></thead>
-            <tbody>${sec.table.rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody>
-          </table></div>
+          ${renderSmartTable(sec.table, { matrix: !!sec.tableMatrix })}
         </div>`;
       footer = `<button type="button" class="duo-btn duo-ghost" data-prev>上一步</button>
         <button type="button" class="duo-btn duo-green flex1" data-next>记住了，继续 ›</button>`;
     } else if (sl.type === 'code') {
       stage = `
         <div class="lesson-stack">
-          <span class="card-tag tag-blue">代码实战看一眼</span>
+          <span class="card-tag tag-blue">${escapeHtml(subj.codeCardTag)}</span>
           <div class="code-card">
             <div class="cc-head">
-              <span>${escapeHtml(sec.codeTitle || '代码示例')}</span>
-              <button type="button" class="mini-pill-btn" data-copy>复制代码</button>
+              <span>${escapeHtml(codeTitle)}</span>
+              <button type="button" class="mini-pill-btn" data-copy>${escapeHtml(subj.codeCopyLabel)}</button>
             </div>
-            <pre class="cc-body"><code>${highlightJava(sec.code)}</code></pre>
+            <pre class="cc-body"><code>${highlightContent(codeText, subj.highlightKind)}</code></pre>
           </div>
-          <p class="slide-hint">看懂关键行即可，不用死背整段。</p>
+          <p class="slide-hint">看懂关键推导行即可，不用机械死背。</p>
         </div>`;
       footer = `<button type="button" class="duo-btn duo-ghost" data-prev>上一步</button>
         <button type="button" class="duo-btn duo-green flex1" data-next>看懂了，继续 ›</button>`;
@@ -164,7 +178,7 @@ export function renderLesson(main, id) {
       stage = `
         <div class="lesson-stack">
           <span class="card-tag tag-red">考场排雷 · 点击揭晓</span>
-          ${speech('alert', '小咖提醒', '<p>下面都是期末最容易扣分的写法，点卡片看看错在哪！</p>', 'compact')}
+          ${speech('alert', `${subj.mascotName}提醒`, '<p>下面都是期末最容易扣分的坑，点卡片看看错在哪！</p>', 'compact', subj.id)}
           ${sl.items.map((p, i) => {
             const open = pitOpened.has(i);
             return `<button type="button" class="pit-card ${open ? 'open' : ''}" data-pit="${i}">
@@ -180,8 +194,8 @@ export function renderLesson(main, id) {
     } else if (sl.type === 'callout') {
       stage = `
         <div class="lesson-stack">
-          <span class="card-tag tag-gold">考场叮嘱</span>
-          ${speech('cool', sec.callout.title, `<p>${sec.callout.text}</p>`)}
+          <span class="card-tag tag-gold">章节小结与叮嘱</span>
+          ${speech('cool', sec.callout.title, `<p>${sec.callout.text}</p>`, '', subj.id)}
         </div>`;
       footer = `<button type="button" class="duo-btn duo-ghost" data-prev>上一步</button>
         <button type="button" class="duo-btn duo-green flex1" data-next>进入课后闯关 ›</button>`;
@@ -196,7 +210,7 @@ export function renderLesson(main, id) {
         <div class="lesson-stack">
           <span class="card-tag tag-green">课后精选题 · ${sl.pIdx + 1}/${sl.pTotal} ${prevPassed ? '✓' : ''}</span>
           <h2 class="slide-q">${escapeHtml(pq.q)}</h2>
-          ${pq.code ? `<div class="code-card"><pre class="cc-body"><code>${highlightJava(pq.code)}</code></pre></div>` : ''}
+          ${pq.code ? `<div class="code-card"><pre class="cc-body"><code>${highlightContent(pq.code, subj.highlightKind)}</code></pre></div>` : ''}
           <div class="duo-choices ${isTf ? 'tf' : ''}">
             ${pq.options.map((o, i) => {
               let cls = '';
@@ -235,7 +249,7 @@ export function renderLesson(main, id) {
       stage = `
         <div class="lesson-stack">
           <span class="card-tag tag-gold">闭卷回想 · ${sl.idx + 1}/2 ${already ? '✓' : ''}</span>
-          ${speech('thinking', '先别看答案，在心里答一遍', `<p class="recall-big">${escapeHtml(sl.item.q)}</p>`)}
+          ${speech('thinking', '先别看答案，在心里答一遍', `<p class="recall-big">${escapeHtml(sl.item.q)}</p>`, '', subj.id)}
           ${recallRevealed ? `<div class="recall-ans-card"><div class="ra-label">参考答案</div><p>${escapeHtml(sl.item.a)}</p></div>` : ''}
         </div>`;
       footer = recallRevealed
@@ -249,9 +263,9 @@ export function renderLesson(main, id) {
       const mastered = isSecMastered(sec.id);
       stage = `
         <div class="lesson-center celebrate-screen">
-          <div class="hero-mascot bounce">${mascotSvg(mastered ? 'celebrate' : 'happy', 120)}</div>
-          <h1 class="cel-title">${mastered ? `第 ${sec.id} 关通关！` : `已完成 ${sec.id} 浏览`}</h1>
-          <p class="cel-sub">${mastered ? '读、练、默三项全过，这一节你真的学会了！' : '还有自测未全部通过，随时可以回来补上。'}</p>
+          <div class="hero-mascot bounce">${mascotSvg(mastered ? 'celebrate' : 'happy', 120, subj.id)}</div>
+          <h1 class="cel-title">${mastered ? `第 ${escapeHtml(secNum)} 关通关！` : `已完成第 ${escapeHtml(secNum)} 关浏览`}</h1>
+          <p class="cel-sub">${mastered ? '读、练、默三项全过，这一关你真的学会了！' : '还有自测未全部通过，随时可以回来补上。'}</p>
           <div class="cel-stats">
             <div class="cs-box gold"><b>+${earnedXp || (mastered ? 30 : 5)}</b><span>本关 XP</span></div>
             <div class="cs-box green"><b>${[st.read, st.practice, st.recall].filter(Boolean).length}/3</b><span>读练默达成</span></div>
@@ -265,8 +279,8 @@ export function renderLesson(main, id) {
       footer = `
         <a class="duo-btn duo-ghost" href="#hub" data-back="#hub">回地图</a>
         ${next
-          ? `<a class="duo-btn duo-green flex1" href="${hashOf('chapters', next.id)}" data-replace>下一关 ${next.id} ›</a>`
-          : `<a class="duo-btn duo-green flex1" href="#labs">去代码营实战 ›</a>`}`;
+          ? `<a class="duo-btn duo-green flex1" href="${hashOf('chapters', next.id)}" data-replace>下一关 ${escapeHtml(subj.stoneNum(next))} ›</a>`
+          : `<a class="duo-btn duo-green flex1" href="#labs">去${escapeHtml(subj.campTitle)} ›</a>`}`;
     }
 
     main.innerHTML = `
@@ -279,7 +293,7 @@ export function renderLesson(main, id) {
         </header>
         <div class="im-stage">${stage}</div>
         <footer class="im-foot ${sl.type === 'practice' && practiceState ? 'tray' : ''}">${footer}</footer>
-        <div class="ov-backdrop" id="ov-modal" hidden>${quickOverviewHtml(sec, deep)}</div>
+        <div class="ov-backdrop" id="ov-modal" hidden>${quickOverviewHtml(subj, sec, deep)}</div>
       </div>`;
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
@@ -296,12 +310,11 @@ export function renderLesson(main, id) {
       if (m) m.hidden = true;
       return;
     }
-    if (t.closest('[data-copy]')) { copyText(sec.code); return; }
+    if (t.closest('[data-copy]')) { if (codeText) copyText(codeText); return; }
 
     const pit = t.closest('[data-pit]');
     if (pit) {
-      const i = Number(pit.dataset.pit);
-      pitOpened.add(i);
+      pitOpened.add(Number(pit.dataset.pit));
       renderSlide();
       return;
     }
@@ -323,7 +336,6 @@ export function renderLesson(main, id) {
       const was = isSecMastered(sec.id);
       const s = secState(sec.id);
       s.v = 1;
-      // 保留旧版已答对状态，补齐数组长度
       if (s.p === 1 && !s.ps.length) {
         for (let k = 0; k < sl.pTotal; k++) s.ps[k] = true;
       }
@@ -357,7 +369,7 @@ export function renderLesson(main, id) {
         s.r[sl.idx] = false;
         save();
         const doneIdx = slides.findIndex(x => x.type === 'done');
-        if (slides.length < 22) slides.splice(doneIdx, 0, { ...sl });
+        if (slides.length < 24) slides.splice(doneIdx, 0, { ...sl });
         showToast('没关系，本关末尾再考你一次！');
       }
       recallRevealed = false;

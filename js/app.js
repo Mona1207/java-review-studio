@@ -1,11 +1,12 @@
 // ============================================================================
-// app.js — 路由、全屏专注模式切换、返回栈、4 栏导航、全局搜索与主题
+// app.js — 三科统一路由、全屏专注模式、科目主题同步、全局搜索与进度恢复联动
 // ============================================================================
 import {
-  ALL_SECTIONS, ANNOTATED_LABS, CODING_TEMPLATES, QUIZ_QUESTIONS, DEEP,
-  state, save, onSave, resetProgress, overallStats,
+  SUBJECTS, rootState, save, onSave, getSubject, getSubjectId, setSubject,
+  resetCurrentSubject, resetAllProgress, overallStats,
   getRoute, navigate, replaceTo, nav, goUp, showToast, escapeHtml
 } from './core.js';
+import { brandIconSvg } from './mascot.js';
 import { renderPath } from './view-path.js';
 import { renderLesson } from './view-lesson.js';
 import { renderCodeHub, renderLabTheater, renderTemplateTheater, stopLabTimer } from './view-code.js';
@@ -14,27 +15,132 @@ import { renderToolbox, renderSubTool } from './view-toolbox.js';
 
 let pendingEnter = false;
 let openSearchModal = () => {};
+let searchIndex = [];
 
-// -------------------- 主题与顶部状态 --------------------
+// -------------------- 主题与科目外壳同步 --------------------
 function applyTheme() {
-  const dark = state.theme === 'dark';
-  document.documentElement.setAttribute('data-theme', state.theme);
+  const dark = rootState.theme === 'dark';
+  document.documentElement.setAttribute('data-theme', rootState.theme);
   const meta = document.getElementById('meta-theme-color');
   if (meta) meta.setAttribute('content', dark ? '#131F24' : '#FFFFFF');
 }
 
 function toggleTheme() {
-  state.theme = state.theme === 'dark' ? 'light' : 'dark';
+  rootState.theme = rootState.theme === 'dark' ? 'light' : 'dark';
   applyTheme();
   save();
-  showToast(state.theme === 'dark' ? '已切换护眼深色模式' : '已切换清爽日间模式');
+  showToast(rootState.theme === 'dark' ? '已切换护眼深色模式' : '已切换清爽日间模式');
 }
 
-function handleReset() {
-  if (!confirm('确定要清空所有闯关进度、XP、错题站和闪卡记录吗？')) return;
-  resetProgress();
-  try { sessionStorage.removeItem('jrs_mock_v2'); } catch (_) { /* ignore */ }
-  showToast('进度已重置，重新出发！');
+function buildSearchIndex(subj) {
+  const items = [];
+  subj.allSections.forEach(s => {
+    const d = subj.deep[s.id];
+    const deepText = d ? `${d.mnemonic} ${d.explain} ${d.pitfalls.map(p => `${p.bad} ${p.good} ${p.note}`).join(' ')}` : '';
+    const extraCode = s.code || s.formulaCard || '';
+    items.push({
+      type: '闯关精讲',
+      badge: 'tag-green',
+      title: `${subj.stoneNum(s)} ${s.title.replace(/^\d+\.\d+\s*/, '')}`,
+      snippet: d ? d.mnemonic : s.goal,
+      haystack: `${s.id} ${s.title} ${s.shortLabel || ''} ${s.subSections || ''} ${s.bookRef || ''} ${s.goal} ${deepText} ${s.points.map(p => p.html).join(' ')} ${extraCode}`.toLowerCase(),
+      go: () => { pendingEnter = true; navigate('chapters', s.id); }
+    });
+  });
+  subj.labs.forEach(l => {
+    items.push({
+      type: subj.labsLabel,
+      badge: 'tag-blue',
+      title: `${l.codeId} ${l.title}`,
+      snippet: l.subtitle,
+      haystack: `${l.codeId} ${l.title} ${l.subtitle} ${l.lines.join(' ')} ${l.notes.map(n => n.title + n.body).join(' ')} ${l.tip}`.toLowerCase(),
+      go: () => { pendingEnter = true; navigate('labs', l.id); }
+    });
+  });
+  subj.templates.forEach(t => {
+    items.push({
+      type: subj.tplsLabel,
+      badge: 'tag-gold',
+      title: `${t.num} ${t.title}`,
+      snippet: t.usage,
+      haystack: `${t.title} ${t.usage} ${t.code}`.toLowerCase(),
+      go: () => { pendingEnter = true; navigate('templates', t.id); }
+    });
+  });
+  subj.quiz.forEach((q, idx) => {
+    items.push({
+      type: '实战真题',
+      badge: 'tag-red',
+      title: `#${idx + 1} ${q.q.slice(0, 42)}${q.q.length > 42 ? '…' : ''}`,
+      snippet: q.explain || q.answerText || '',
+      haystack: `${q.q} ${q.code || ''} ${q.explain || ''} ${q.answerText || ''} ${q.ch || ''} ${q.expLabel || ''} ${q.expShort || ''}`.toLowerCase(),
+      go: () => { pendingEnter = true; jumpToQuestion(q.id); }
+    });
+  });
+  return items;
+}
+
+function syncSubjectChrome() {
+  const subj = getSubject();
+  document.documentElement.setAttribute('data-subject', subj.id);
+  document.title = subj.pageTitle;
+
+  const brandDot = document.getElementById('brand-dot');
+  if (brandDot) brandDot.innerHTML = brandIconSvg(subj.id);
+  const brandName = document.getElementById('brand-name');
+  if (brandName) brandName.textContent = subj.brand;
+  const brandLink = document.getElementById('brand-link');
+  if (brandLink) brandLink.setAttribute('aria-label', `${subj.brand}首页`);
+
+  const navDesk = document.getElementById('nav-camp-desk');
+  if (navDesk) navDesk.textContent = subj.campNav;
+  const navMob = document.getElementById('nav-camp-mob');
+  if (navMob) navMob.textContent = subj.campTab;
+
+  const searchInp = document.getElementById('global-search-input');
+  if (searchInp) searchInp.placeholder = subj.searchPlaceholder;
+
+  const tagsEl = document.getElementById('search-tags');
+  if (tagsEl) {
+    tagsEl.innerHTML = subj.quickTags
+      .map(([kw, label]) => `<button type="button" class="quick-tag" data-q="${escapeHtml(kw)}">${escapeHtml(label)}</button>`)
+      .join('');
+  }
+
+  searchIndex = buildSearchIndex(subj);
+  updateStats();
+}
+
+function handleSwitchSubject(id) {
+  if (!setSubject(id)) return;
+  syncSubjectChrome();
+  const subj = getSubject();
+  showToast(`已切换到 ${subj.emoji} ${subj.name}`);
+  renderRoute();
+}
+
+function handleResetCurrent() {
+  const subj = getSubject();
+  if (!confirm(`确定要清空「${subj.name}」的闯关进度、XP、错题站和闪卡记录吗？（其他科目不受影响）`)) return;
+  resetCurrentSubject();
+  try { sessionStorage.removeItem(`shiguang_mock_v3_${subj.id}`); } catch (_) { /* ignore */ }
+  showToast(`已重置「${subj.name}」进度！`);
+  renderRoute();
+}
+
+function handleResetAll() {
+  if (!confirm('确定要清空全部三个科目（Java / 大学物理实验 / 离散数学）的所有学习进度与连胜记录吗？')) return;
+  resetAllProgress();
+  SUBJECTS.forEach(s => {
+    try { sessionStorage.removeItem(`shiguang_mock_v3_${s.id}`); } catch (_) { /* ignore */ }
+  });
+  showToast('全部三科进度已清空，重新出发！');
+  renderRoute();
+}
+
+function handleImportDone() {
+  applyTheme();
+  syncSubjectChrome();
   renderRoute();
 }
 
@@ -74,6 +180,7 @@ let prevHash = '';
 function renderRoute() {
   stopLabTimer();
   stopQuizTimer();
+  SUBJECTS.forEach(s => s.visual?.stopSimAnim?.());
 
   const curHash = location.hash || '#hub';
   const { route, param } = getRoute();
@@ -114,7 +221,14 @@ function renderRoute() {
   } else if (route === 'quiz') {
     renderQuiz(main, param);
   } else if (route === 'toolbox') {
-    renderToolbox(main, { openSearch: openSearchModal, toggleTheme, reset: handleReset });
+    renderToolbox(main, {
+      openSearch: openSearchModal,
+      toggleTheme,
+      switchSubject: handleSwitchSubject,
+      resetCurrent: handleResetCurrent,
+      resetAll: handleResetAll,
+      onImportDone: handleImportDone
+    });
   } else if (route === 'playground') {
     renderSubTool(main, 'playground', param);
   } else if (route === 'cheatsheet') {
@@ -126,73 +240,27 @@ function renderRoute() {
 }
 
 // -------------------- 全局搜索 --------------------
-function buildSearchIndex() {
-  const items = [];
-  ALL_SECTIONS.forEach(s => {
-    const d = DEEP[s.id];
-    const deepText = d ? `${d.mnemonic} ${d.explain} ${d.pitfalls.map(p => `${p.bad} ${p.good} ${p.note}`).join(' ')}` : '';
-    items.push({
-      type: '闯关精讲',
-      badge: 'tag-green',
-      title: s.title,
-      snippet: d ? d.mnemonic : s.goal,
-      haystack: `${s.id} ${s.title} ${s.goal} ${deepText} ${s.points.map(p => p.html).join(' ')} ${s.code || ''}`.toLowerCase(),
-      go: () => { pendingEnter = true; navigate('chapters', s.id); }
-    });
-  });
-  ANNOTATED_LABS.forEach(l => {
-    items.push({
-      type: '手绘代码',
-      badge: 'tag-blue',
-      title: `${l.codeId} ${l.title}`,
-      snippet: l.subtitle,
-      haystack: `${l.codeId} ${l.title} ${l.subtitle} ${l.lines.join(' ')} ${l.notes.map(n => n.title + n.body).join(' ')} ${l.tip}`.toLowerCase(),
-      go: () => { pendingEnter = true; navigate('labs', l.id); }
-    });
-  });
-  CODING_TEMPLATES.forEach(t => {
-    items.push({
-      type: '万能骨架',
-      badge: 'tag-gold',
-      title: `${t.num} ${t.title}`,
-      snippet: t.usage,
-      haystack: `${t.title} ${t.usage} ${t.code}`.toLowerCase(),
-      go: () => { pendingEnter = true; navigate('templates', t.id); }
-    });
-  });
-  QUIZ_QUESTIONS.forEach((q, idx) => {
-    items.push({
-      type: '实战真题',
-      badge: 'tag-red',
-      title: `#${idx + 1} ${q.q.slice(0, 42)}${q.q.length > 42 ? '…' : ''}`,
-      snippet: q.explain,
-      haystack: `${q.q} ${q.code || ''} ${q.explain} ${q.ch}`.toLowerCase(),
-      go: () => { pendingEnter = true; jumpToQuestion(q.id); }
-    });
-  });
-  return items;
-}
-
-const SEARCH_INDEX = buildSearchIndex();
-
 function initSearch() {
   const modal = document.getElementById('search-modal');
   const input = document.getElementById('global-search-input');
   const resultsEl = document.getElementById('global-search-results');
+  const tagsEl = document.getElementById('search-tags');
 
   const renderResults = (q) => {
+    const subj = getSubject();
     const kw = q.trim().toLowerCase();
     const matched = kw
-      ? SEARCH_INDEX.filter(it => it.haystack.includes(kw)).slice(0, 14)
-      : SEARCH_INDEX.slice(0, 8);
+      ? searchIndex.filter(it => it.haystack.includes(kw)).slice(0, 14)
+      : searchIndex.slice(0, 8);
 
     if (!matched.length) {
-      resultsEl.innerHTML = '<div class="search-empty">没找到相关考点，试试 Scanner、protected、TreeSet。</div>';
+      const sample = subj.quickTags.slice(0, 3).map(t => t[1]).join('、');
+      resultsEl.innerHTML = `<div class="search-empty">在「${escapeHtml(subj.name)}」中未找到相关考点，试试 ${escapeHtml(sample)}。</div>`;
       return;
     }
     resultsEl.innerHTML = matched.map((m, i) => `
       <button type="button" class="search-item" data-i="${i}">
-        <span class="search-item-title"><span class="tag ${m.badge}">${m.type}</span>${escapeHtml(m.title)}</span>
+        <span class="search-item-title"><span class="tag ${m.badge}">${escapeHtml(m.type)}</span>${escapeHtml(m.title)}</span>
         <span class="search-item-snippet">${escapeHtml(m.snippet)}</span>
       </button>`).join('');
     resultsEl.onclick = (e) => {
@@ -217,12 +285,12 @@ function initSearch() {
   modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
   input.addEventListener('input', () => renderResults(input.value));
 
-  document.querySelectorAll('.quick-tag').forEach(btn => {
-    btn.addEventListener('click', () => {
-      input.value = btn.dataset.q;
-      renderResults(input.value);
-      input.focus();
-    });
+  tagsEl?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.quick-tag');
+    if (!btn) return;
+    input.value = btn.dataset.q;
+    renderResults(input.value);
+    input.focus();
   });
 
   document.addEventListener('keydown', (e) => {
@@ -239,6 +307,7 @@ function initSearch() {
 // -------------------- 启动 --------------------
 function init() {
   applyTheme();
+  syncSubjectChrome();
   initSearch();
 
   document.addEventListener('click', (e) => {
