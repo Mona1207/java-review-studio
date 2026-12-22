@@ -1,5 +1,5 @@
 // ============================================================================
-// core.js — 数据、状态、掌握度判定、间隔复习、错题、路由与通用工具
+// core.js — 数据、状态、XP/连胜、掌握度判定、积木干扰项、间隔复习与路由
 // ============================================================================
 import { CHAPTERS } from './data-chapters.js';
 import { ANNOTATED_LABS } from './data-labs.js';
@@ -12,7 +12,7 @@ export { CHAPTERS, ANNOTATED_LABS, CODING_TEMPLATES, QUIZ_QUESTIONS, FLASHCARDS,
 export const ALL_SECTIONS = CHAPTERS.flatMap(ch => ch.sections.map(sec => ({ ...sec, chapter: ch })));
 export const DAILY_GOAL = { learn: 1, qs: 10, cards: 10 };
 
-// -------------------- 持久化状态 --------------------
+// -------------------- 持久化状态（兼容 v1 / v2） --------------------
 const KEY = 'java_review_studio_state_v2';
 const OLD_KEY = 'java_review_studio_state_v1';
 
@@ -20,24 +20,31 @@ export function todayStr() {
   const d = new Date();
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 }
+function yesterdayStr() {
+  const d = new Date(Date.now() - 86400000);
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
 
 function defaults() {
   return {
     theme: 'light',
+    xp: 0,
+    streak: { days: 0, lastDate: '' },
     sec: {},            // { '1.1': { v:1, p:0|1|2, r:[bool,bool] } }
-    labCloze: {},       // { 'lab-1.1': [lineIdx,...] } 已默写正确的行
+    labCloze: {},       // { 'lab-1.1': [lineIdx,...] }
     doneLabs: [],
     tplDone: [],
     tplCloze: {},       // { 'tpl-01': [blankIdx,...] }
     quizAnswers: {},    // tf: boolean / mc: index
-    qdone: {},          // { id: 1|2 } 1 对 2 错（非自动判分题）
+    qdone: {},          // { id: 1|2 }
     mistakes: {},       // { id: 连续答对次数 }
     cards: {},          // { idx: { box, due } }
     daily: { date: todayStr(), learn: 0, qs: 0, cards: 0 },
-    last: null,         // { route, param }
+    last: null,
     activeSectionId: '1.1',
     activeLabId: 'lab-1.1',
-    activeTemplateId: 'tpl-01'
+    activeTemplateId: 'tpl-01',
+    mockHist: []
   };
 }
 
@@ -45,7 +52,10 @@ function load() {
   const base = defaults();
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...base, ...JSON.parse(raw) };
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return { ...base, ...parsed, streak: { ...base.streak, ...(parsed.streak || {}) } };
+    }
     const old = localStorage.getItem(OLD_KEY);
     if (old) {
       const o = JSON.parse(old);
@@ -77,9 +87,27 @@ function ensureDaily() {
   return state.daily;
 }
 export function getDaily() { return ensureDaily(); }
+
+function touchStreak() {
+  const t = todayStr();
+  if (!state.streak) state.streak = { days: 0, lastDate: '' };
+  if (state.streak.lastDate === t) return;
+  state.streak.days = state.streak.lastDate === yesterdayStr() ? state.streak.days + 1 : 1;
+  state.streak.lastDate = t;
+}
+export function getStreakDays() {
+  if (!state.streak || !state.streak.lastDate) return 0;
+  const ok = state.streak.lastDate === todayStr() || state.streak.lastDate === yesterdayStr();
+  return ok ? state.streak.days : 0;
+}
+export function addXp(n) {
+  state.xp = (state.xp || 0) + n;
+  touchStreak();
+}
 export function bumpDaily(kind, n = 1) {
   const d = ensureDaily();
   d[kind] = (d[kind] || 0) + n;
+  touchStreak();
 }
 
 // -------------------- 小节掌握度 --------------------
@@ -111,14 +139,18 @@ export function overallStats() {
   const labM = state.doneLabs.length;
   const tplM = state.tplDone.length;
   const total = ALL_SECTIONS.length + ANNOTATED_LABS.length + CODING_TEMPLATES.length;
-  const pct = Math.round(((secM + labM + tplM) / total) * 100);
+  const mastered = secM + labM + tplM;
+  const pct = Math.round((mastered / total) * 100);
   const qOk = QUIZ_QUESTIONS.filter(q => qStatus(q) === 'ok').length;
   return {
     secM, secT: ALL_SECTIONS.length,
     labM, labT: ANNOTATED_LABS.length,
     tplM, tplT: CODING_TEMPLATES.length,
+    mastered, total,
     qOk, qT: QUIZ_QUESTIONS.length,
     pct,
+    xp: state.xp || 0,
+    streak: getStreakDays(),
     mistakes: Object.keys(state.mistakes).length,
     due: dueCards().length
   };
@@ -135,9 +167,12 @@ export function qStatus(q) {
 }
 export function recordResult(q, correct) {
   if (!correct) state.mistakes[q.id] = 0;
-  else if (q.id in state.mistakes) {
-    state.mistakes[q.id] += 1;
-    if (state.mistakes[q.id] >= 2) delete state.mistakes[q.id];
+  else {
+    addXp(5);
+    if (q.id in state.mistakes) {
+      state.mistakes[q.id] += 1;
+      if (state.mistakes[q.id] >= 2) delete state.mistakes[q.id];
+    }
   }
   bumpDaily('qs');
   save();
@@ -170,13 +205,76 @@ export function rateCard(i, ok) {
   c.box = ok ? Math.min(c.box + 1, INTERVALS.length - 1) : 0;
   c.due = ok ? Date.now() + INTERVALS[c.box] * 86400000 : Date.now();
   state.cards[i] = c;
+  if (ok) addXp(3);
   bumpDaily('cards');
   save();
 }
 export function cardBox(i) { return state.cards[i]?.box || 0; }
 
+// -------------------- 积木拼词干扰项生成器 --------------------
+const TRAP_SWAPS = [
+  [/\.length\(\)/, '.length'],
+  [/\.length\b(?!\()/, '.length()'],
+  [/\.size\(\)/, '.length'],
+  [/sc\.nextLine\(\)/, 'sc.next()'],
+  [/sc\.next\(\)/, 'sc.nextLine()'],
+  [/<=/, '<'],
+  [/(?<![=!<>])<(?!=)/, '<='],
+  [/>=/, '>'],
+  [/!=/, '=='],
+  [/==/, '='],
+  [/\bprivate\b/, 'public'],
+  [/\bpublic\b/, 'private'],
+  [/\bstatic final\b/, 'final void'],
+  [/\bextends\b/, 'implements'],
+  [/\bimplements\b/, 'extends'],
+  [/\bbreak\b/, 'continue'],
+  [/\bcontinue\b/, 'break'],
+  [/\bthrow\b/, 'throws'],
+  [/\bthrows\b/, 'throw'],
+  [/\bstart\(\)/, 'run()'],
+  [/n % 10/, 'n / 10'],
+  [/n \/= 10/, 'n %= 10'],
+  [/arr\[0\]/, '0'],
+  [/%\.2f/, '%2f'],
+  [/java\.util\.Scanner/, 'java.io.Scanner'],
+  [/new Scanner\(System\.in\)/, 'Scanner.create(System.in)'],
+  [/\[j\]\[i\]/, '[i][j]'],
+  [/\[cols\]\[rows\]/, '[rows][cols]'],
+  [/\(double\)\s*/, '(int) ']
+];
+
+const FALLBACK_CHIPS = [
+  'arr.length()', 'sc.next();', 'public void', 'return null;',
+  'i <= arr.length', 'new Object()', 'System.in.read()', 'break;'
+];
+
+export function makeCodeChoices(answer, pool = []) {
+  const seen = new Set([norm(answer)]);
+  const out = [answer];
+  const tryAdd = (cand) => {
+    if (!cand || out.length >= 4) return;
+    const k = norm(cand);
+    if (!k || seen.has(k)) return;
+    seen.add(k);
+    out.push(cand);
+  };
+  // 1) 生成 1~2 个高仿真语法陷阱项
+  for (const [re, rep] of TRAP_SWAPS) {
+    if (re.test(answer)) {
+      tryAdd(answer.replace(re, rep));
+      if (out.length >= 3) break;
+    }
+  }
+  // 2) 从同篇代码其它挖空项挑干扰项
+  for (const p of shuffle(pool)) tryAdd(p);
+  // 3) 保底凑满 4 块积木
+  for (const f of shuffle(FALLBACK_CHIPS)) tryAdd(f);
+  return shuffle(out);
+}
+
 // -------------------- 路由 --------------------
-export const ROUTES = ['hub', 'chapters', 'labs', 'playground', 'templates', 'quiz', 'cheatsheet'];
+export const ROUTES = ['hub', 'chapters', 'labs', 'playground', 'templates', 'quiz', 'cheatsheet', 'toolbox'];
 export function getRoute() {
   const hash = (location.hash || '#hub').replace(/^#\/?/, '');
   const i = hash.indexOf(':');
@@ -194,29 +292,10 @@ export function replaceTo(h) {
   if (location.hash === h) window.dispatchEvent(new HashChangeEvent('hashchange'));
   else location.replace(h);
 }
-// 目录 → 详情 记录来路，使“‹ 目录”等同于浏览器返回
-export const nav = { fromDir: false };
+export const nav = { fromHub: false };
 export function goUp(target) {
-  if (nav.fromDir) { nav.fromDir = false; history.back(); }
+  if (nav.fromHub) { nav.fromHub = false; history.back(); }
   else replaceTo(target);
-}
-
-export function describeLast() {
-  const l = state.last;
-  if (l && l.param) {
-    if (l.route === 'chapters') {
-      const s = ALL_SECTIONS.find(x => x.id === l.param);
-      if (s) return { kind: '精讲', title: `${s.id} ${s.title.replace(/^\d+\.\d+\s*/, '')}`, hash: hashOf('chapters', s.id) };
-    } else if (l.route === 'labs') {
-      const x = ANNOTATED_LABS.find(a => a.id === l.param);
-      if (x) return { kind: '手绘', title: `${x.codeId} ${x.title.replace(/^【拓展】/, '')}`, hash: hashOf('labs', x.id) };
-    } else if (l.route === 'templates') {
-      const x = CODING_TEMPLATES.find(a => a.id === l.param);
-      if (x) return { kind: '骨架', title: `${x.num} ${x.title}`, hash: hashOf('templates', x.id) };
-    }
-  }
-  const s = firstUnmastered();
-  return { kind: '精讲', title: `${s.id} ${s.title.replace(/^\d+\.\d+\s*/, '')}`, hash: hashOf('chapters', s.id), fresh: true };
 }
 
 // -------------------- 工具 --------------------
@@ -275,16 +354,9 @@ export function copyText(text, label = '代码已复制到剪贴板') {
 
 export function tagHtml(tag) {
   if (tag === '必考') return '<span class="tag tag-red">必考</span>';
-  if (tag === '必备') return '<span class="tag tag-indigo">必备</span>';
-  if (tag === '拓展') return '<span class="tag tag-amber">拓展</span>';
-  return `<span class="tag tag-teal">${escapeHtml(tag)}</span>`;
-}
-
-// 重新渲染后保持滚动位置（CSS 里有 smooth，这里强制 instant）
-export function keepScroll(fn) {
-  const y = window.scrollY;
-  fn();
-  window.scrollTo({ top: y, behavior: 'instant' });
+  if (tag === '必备') return '<span class="tag tag-blue">必备</span>';
+  if (tag === '拓展') return '<span class="tag tag-gold">拓展</span>';
+  return `<span class="tag tag-green">${escapeHtml(tag)}</span>`;
 }
 
 export function norm(s) { return String(s).replace(/\s+/g, ''); }
@@ -300,7 +372,7 @@ export function ring(pct, size = 84, stroke = 8) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--border-subtle)" stroke-width="${stroke}"/>
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--teal-500)" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct / 100)}"/>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--line)" stroke-width="${stroke}"/>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--green)" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct / 100)}"/>
   </svg>`;
 }
