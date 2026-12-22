@@ -69,16 +69,25 @@ function tabGroup(route) {
   return 'toolbox';
 }
 
+let prevHash = '';
+
 function renderRoute() {
   stopLabTimer();
   stopQuizTimer();
 
+  const curHash = location.hash || '#hub';
   const { route, param } = getRoute();
   const immersive = isImmersive(route, param);
 
-  if (pendingEnter && immersive) nav.fromHub = true;
-  else if (!immersive) nav.fromHub = false;
+  if (!immersive) {
+    nav.stack.length = 0;
+  } else if (pendingEnter && prevHash && prevHash !== curHash) {
+    nav.stack.push(prevHash);
+  } else if (nav.stack.length && nav.stack[nav.stack.length - 1] === curHash) {
+    nav.stack.pop();
+  }
   pendingEnter = false;
+  prevHash = curHash;
 
   document.body.classList.toggle('immersive-mode', immersive);
 
@@ -107,7 +116,7 @@ function renderRoute() {
   } else if (route === 'toolbox') {
     renderToolbox(main, { openSearch: openSearchModal, toggleTheme, reset: handleReset });
   } else if (route === 'playground') {
-    renderSubTool(main, 'playground');
+    renderSubTool(main, 'playground', param);
   } else if (route === 'cheatsheet') {
     renderSubTool(main, 'cheatsheet');
   }

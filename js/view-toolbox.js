@@ -1,9 +1,9 @@
 // ============================================================================
-// view-toolbox.js — 百宝箱（互动实验室 / 考前急救卡 / 全站速搜 / 设置）
+// view-toolbox.js — 百宝箱（8 个独立互动实验室 / 考前急救卡 / 全站速搜 / 设置）
 // ============================================================================
-import { state, overallStats, ring } from './core.js';
+import { state, overallStats, ring, escapeHtml } from './core.js';
 import { mascotSvg } from './mascot.js';
-import { renderPlaygroundView } from './labs-visual.js';
+import { SIM_LIST, getSimMeta, renderPlaygroundHub, renderSingleSim } from './labs-visual.js';
 import { renderCheat } from './view-cheat.js';
 
 export function renderToolbox(main, callbacks) {
@@ -30,9 +30,9 @@ export function renderToolbox(main, callbacks) {
         <span class="p-ico">🧪</span>
         <span class="p-mid">
           <strong>互动可视化实验室</strong>
-          <small>Scanner / 矩阵转置 / JVM 内存 / 权限 / 二进制</small>
+          <small>8 个独立迷你互动实验 · 随点随玩不拥挤</small>
         </span>
-        <span class="p-pill">5 个</span>
+        <span class="p-pill">${SIM_LIST.length} 个</span>
       </a>
 
       <a class="p-card p-gold" href="#cheatsheet" data-enter>
@@ -71,17 +71,43 @@ export function renderToolbox(main, callbacks) {
   main.querySelector('#tb-reset-btn').onclick = callbacks.reset;
 }
 
-export function renderSubTool(main, kind) {
-  const title = kind === 'playground' ? '互动可视化实验室' : '考前 10 分钟急救卡';
+export function renderSubTool(main, kind, param = '') {
+  if (kind === 'playground') {
+    const sim = param ? getSimMeta(param) : null;
+    if (sim) {
+      main.innerHTML = `
+      <div class="subtool subtool-slim view-fade">
+        <header class="im-top subtool-top">
+          <a href="#playground" class="icon-circle" data-back="#playground" aria-label="返回实验室列表">‹</a>
+          <span class="im-title">${escapeHtml(sim.title)}</span>
+          <span class="tag tag-soft" style="margin-left:auto">${escapeHtml(sim.tag)}</span>
+        </header>
+        <div id="subtool-body" class="subtool-body"></div>
+      </div>`;
+      renderSingleSim(main.querySelector('#subtool-body'), sim.id);
+      return;
+    }
+
+    main.innerHTML = `
+    <div class="subtool subtool-slim view-fade">
+      <header class="im-top subtool-top">
+        <a href="#toolbox" class="icon-circle" data-back="#toolbox" aria-label="返回百宝箱">‹</a>
+        <span class="im-title">互动可视化实验室</span>
+        <span class="im-count" style="margin-left:auto">${SIM_LIST.length} 个实验</span>
+      </header>
+      <div id="subtool-body" class="subtool-body"></div>
+    </div>`;
+    renderPlaygroundHub(main.querySelector('#subtool-body'));
+    return;
+  }
+
   main.innerHTML = `
   <div class="subtool view-fade">
     <header class="im-top subtool-top">
       <a href="#toolbox" class="icon-circle" data-back="#toolbox" aria-label="返回百宝箱">‹</a>
-      <span class="im-title">${title}</span>
+      <span class="im-title">考前 10 分钟急救卡</span>
     </header>
     <div id="subtool-body" class="subtool-body"></div>
   </div>`;
-  const box = main.querySelector('#subtool-body');
-  if (kind === 'playground') renderPlaygroundView(box);
-  else renderCheat(box);
+  renderCheat(main.querySelector('#subtool-body'));
 }

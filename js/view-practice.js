@@ -14,13 +14,34 @@ const FILTERS = [
   ['all', '全部'], ['todo', '未做'], ['bad', '做错'],
   ['tf', '判断'], ['mc', '单选'], ['read', '阅读'], ['fill', '填空'], ['short', '简答'], ['code', '编程']
 ];
+const CHAPTER_FILTERS = [
+  ['all', '全部章节'],
+  ['1', '第1章'], ['2', '第2章'], ['3', '第3章'], ['4', '第4章'],
+  ['5', '第5章'], ['6', '第6章'], ['7', '第7章'], ['8', '第8章'],
+  ['exp', '实验拓展']
+];
 
-const bank = { filter: 'all', pos: 0 };
+const bank = { ch: 'all', filter: 'all', pos: 0 };
 let mockTimer = null;
 export function stopQuizTimer() { if (mockTimer) { clearInterval(mockTimer); mockTimer = null; } }
 
+function matchChapter(q, chKey) {
+  if (chKey === 'all') return true;
+  if (chKey === 'exp') return q.ch.includes('实验');
+  const m = q.ch.match(/第([\d/]+)章/);
+  return m ? m[1].split('/').includes(chKey) : false;
+}
+
+function matchType(q, f) {
+  if (f === 'all') return true;
+  if (f === 'todo') return !qStatus(q);
+  if (f === 'bad') return qStatus(q) === 'bad';
+  return q.type === f;
+}
+
 export function jumpToQuestion(id) {
   const i = QUIZ_QUESTIONS.findIndex(q => q.id === id);
+  bank.ch = 'all';
   bank.filter = 'all';
   bank.pos = Math.max(0, i);
   navigate('quiz', 'bank');
@@ -38,14 +59,14 @@ export function renderPracticeHub(main) {
 
   main.innerHTML = `
   <div class="view-fade hub-wrap">
-    ${speech('happy', '小咖练习场', '<p>每次只专心练一件事。选一个模式开始热身吧！</p>', 'compact')}
+    ${speech('happy', '小咖练习场', '<p>每次只专心练一件事。题库已按章节与题型分类，选个模式热身吧！</p>', 'compact')}
 
     <div class="practice-cards">
       <a class="p-card p-blue" href="#quiz:bank" data-enter>
         <span class="p-ico">🎯</span>
         <span class="p-mid">
           <strong>专项题库刷题</strong>
-          <small>判断 / 单选 / 阅读 / 填空 / 简答 / 编程</small>
+          <small>按章节 × 题型分类刷题 · 高校期末高频真题</small>
         </span>
         <span class="p-pill">${ok}/${QUIZ_QUESTIONS.length}</span>
       </a>
@@ -126,16 +147,12 @@ function renderQuestionBody(q, st) {
 }
 
 // ============================================================================
-// 全屏题库刷题（#quiz:bank）
+// 全屏题库刷题（#quiz:bank —— 支持 按章节 × 按题型/状态 双维筛选）
 // ============================================================================
 function bankIds() {
-  const f = bank.filter;
-  return QUIZ_QUESTIONS.filter(q => {
-    if (f === 'all') return true;
-    if (f === 'todo') return !qStatus(q);
-    if (f === 'bad') return qStatus(q) === 'bad';
-    return q.type === f;
-  }).map(q => q.id);
+  return QUIZ_QUESTIONS
+    .filter(q => matchChapter(q, bank.ch) && matchType(q, bank.filter))
+    .map(q => q.id);
 }
 
 function renderBank(main) {
@@ -158,15 +175,25 @@ function renderBank(main) {
   const draw = () => {
     const q = ids.length ? QUIZ_QUESTIONS.find(x => x.id === ids[bank.pos]) : null;
     const pct = ids.length ? Math.round(((bank.pos + 1) / ids.length) * 100) : 100;
+    const chLabel = CHAPTER_FILTERS.find(c => c[0] === bank.ch)?.[1] || '全部章节';
     const fLabel = FILTERS.find(f => f[0] === bank.filter)?.[1] || '全部';
+    const topLabel = bank.ch === 'all' && bank.filter === 'all' ? '全部'
+      : bank.ch === 'all' ? fLabel
+      : bank.filter === 'all' ? chLabel
+      : `${chLabel}·${fLabel}`;
+    const hasFilter = bank.ch !== 'all' || bank.filter !== 'all';
 
     let stage = '';
     let footer = '';
     if (!q) {
       stage = `<div class="lesson-center">
         ${mascotSvg('celebrate', 96)}
-        <h2>${bank.filter === 'bad' ? '没有做错的题！' : '这个分类都刷完了！'}</h2>
-        <button type="button" class="duo-btn duo-green" data-f="all">看全部题目</button>
+        <h2>${bank.filter === 'bad' ? '当前范围没有做错的题！' : '该组合下暂无题目'}</h2>
+        <p class="lesson-goal">${escapeHtml(chLabel)} · ${escapeHtml(fLabel)}</p>
+        <div class="empty-filter-btns">
+          ${bank.filter !== 'all' ? '<button type="button" class="duo-btn duo-blue btn-sm" data-clear-type>看本章全部题型</button>' : ''}
+          <button type="button" class="duo-btn duo-green btn-sm" data-reset-filter>看全部 ${QUIZ_QUESTIONS.length} 题</button>
+        </div>
       </div>`;
       footer = `<a class="duo-btn duo-ghost btn-block" href="#quiz" data-back="#quiz">返回练习场</a>`;
     } else {
@@ -204,32 +231,53 @@ function renderBank(main) {
         <header class="im-top">
           <a href="#quiz" class="icon-circle" data-back="#quiz" aria-label="返回练习场">✕</a>
           <div class="im-bar"><i style="width:${pct}%"></i></div>
-          <button type="button" class="mini-pill-btn" data-open-sheet>${fLabel} · ${ids.length ? `${bank.pos + 1}/${ids.length}` : '0'} ▾</button>
+          <button type="button" class="mini-pill-btn ${hasFilter ? 'on' : ''}" data-open-sheet>${escapeHtml(topLabel)} · ${ids.length ? `${bank.pos + 1}/${ids.length}` : '0'} ▾</button>
         </header>
+        <div class="bank-filter-strip">
+          <button type="button" class="bfs-chip ${bank.ch !== 'all' ? 'on' : ''}" data-open-sheet>📚 ${escapeHtml(chLabel)} ▾</button>
+          <button type="button" class="bfs-chip ${bank.filter !== 'all' ? 'on' : ''}" data-open-sheet>🏷️ ${escapeHtml(fLabel)} ▾</button>
+          ${hasFilter ? '<button type="button" class="bfs-clear" data-reset-filter>重置</button>' : `<span class="bfs-total">共 ${QUIZ_QUESTIONS.length} 题</span>`}
+        </div>
         <div class="im-stage">${stage}</div>
         <footer class="im-foot ${st.done ? 'tray' : ''}">${footer}</footer>
 
         <div class="ov-backdrop" id="q-sheet" ${sheetOpen ? '' : 'hidden'}>
           <div class="ov-sheet">
             <div class="ov-head">
-              <h3>筛选题型与跳题</h3>
+              <div>
+                <div class="ov-kicker">高校期末精选真题库 · 共 ${QUIZ_QUESTIONS.length} 题</div>
+                <h3>按章节与题型筛选</h3>
+              </div>
               <button type="button" class="icon-circle" data-close-sheet aria-label="关闭">✕</button>
             </div>
             <div class="ov-body">
+              <div class="filter-sec-label">1. 按章节筛选</div>
+              <div class="filter-pills">
+                ${CHAPTER_FILTERS.map(([k, l]) => {
+                  const cnt = QUIZ_QUESTIONS.filter(x => matchChapter(x, k) && matchType(x, bank.filter)).length;
+                  return `<button type="button" class="fp-btn ${bank.ch === k ? 'active' : ''} ${cnt === 0 ? 'zero' : ''}" data-ch="${k}">${l} <small>${cnt}</small></button>`;
+                }).join('')}
+              </div>
+
+              <div class="filter-sec-label">2. 按题型 / 状态筛选</div>
               <div class="filter-pills">
                 ${FILTERS.map(([k, l]) => {
-                  const cnt = k === 'todo' ? QUIZ_QUESTIONS.filter(x => !qStatus(x)).length
-                    : k === 'bad' ? QUIZ_QUESTIONS.filter(x => qStatus(x) === 'bad').length : null;
-                  return `<button type="button" class="fp-btn ${bank.filter === k ? 'active' : ''}" data-f="${k}">${l}${cnt !== null ? ` ${cnt}` : ''}</button>`;
+                  const cnt = QUIZ_QUESTIONS.filter(x => matchChapter(x, bank.ch) && matchType(x, k)).length;
+                  return `<button type="button" class="fp-btn ${bank.filter === k ? 'active' : ''} ${cnt === 0 ? 'zero' : ''}" data-f="${k}">${l} <small>${cnt}</small></button>`;
                 }).join('')}
               </div>
-              <div class="qgrid-v3">
-                ${ids.map((id, i) => {
-                  const item = QUIZ_QUESTIONS.find(x => x.id === id);
-                  const s = qStatus(item);
-                  return `<button type="button" class="qcell ${s || ''} ${i === bank.pos ? 'cur' : ''}" data-go="${i}">${i + 1}</button>`;
-                }).join('')}
-              </div>
+
+              <div class="filter-sec-label">3. 当前匹配 ${ids.length} 题（点题号直达）</div>
+              ${ids.length ? `
+                <div class="qgrid-v3">
+                  ${ids.map((id, i) => {
+                    const item = QUIZ_QUESTIONS.find(x => x.id === id);
+                    const s = qStatus(item);
+                    return `<button type="button" class="qcell ${s || ''} ${i === bank.pos ? 'cur' : ''}" data-go="${i}">${i + 1}</button>`;
+                  }).join('')}
+                </div>` : '<p class="slide-hint">该章节与题型组合下暂无题目，可切换其他题型。</p>'}
+
+              <button type="button" class="duo-btn duo-green btn-block" data-close-sheet>${ids.length ? `开始刷这 ${ids.length} 题` : '关闭筛选'}</button>
             </div>
           </div>
         </div>
@@ -241,8 +289,17 @@ function renderBank(main) {
     if (t.closest('[data-open-sheet]')) { sheetOpen = true; draw(); return; }
     if (t.closest('[data-close-sheet]') || t.id === 'q-sheet') { sheetOpen = false; draw(); return; }
 
+    if (t.closest('[data-reset-filter]')) {
+      bank.ch = 'all'; bank.filter = 'all'; bank.pos = 0; ids = bankIds(); sheetOpen = false; loadCurrent(); draw(); return;
+    }
+    if (t.closest('[data-clear-type]')) {
+      bank.filter = 'all'; bank.pos = 0; ids = bankIds(); loadCurrent(); draw(); return;
+    }
+
+    const chBtn = t.closest('[data-ch]');
+    if (chBtn) { bank.ch = chBtn.dataset.ch; bank.pos = 0; ids = bankIds(); loadCurrent(); draw(); return; }
     const f = t.closest('[data-f]');
-    if (f) { bank.filter = f.dataset.f; bank.pos = 0; ids = bankIds(); sheetOpen = false; loadCurrent(); draw(); return; }
+    if (f) { bank.filter = f.dataset.f; bank.pos = 0; ids = bankIds(); loadCurrent(); draw(); return; }
     const go = t.closest('[data-go]');
     if (go) { bank.pos = Number(go.dataset.go); sheetOpen = false; loadCurrent(); draw(); window.scrollTo({ top: 0, behavior: 'instant' }); return; }
 

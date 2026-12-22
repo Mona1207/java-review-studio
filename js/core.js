@@ -314,9 +314,9 @@ export function replaceTo(h) {
   if (location.hash === h) window.dispatchEvent(new HashChangeEvent('hashchange'));
   else location.replace(h);
 }
-export const nav = { fromHub: false };
+export const nav = { stack: [] };
 export function goUp(target) {
-  if (nav.fromHub) { nav.fromHub = false; history.back(); }
+  if (nav.stack.length > 0) history.back();
   else replaceTo(target);
 }
 

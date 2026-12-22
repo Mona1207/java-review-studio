@@ -138,6 +138,7 @@ export function renderLabTheater(main, id) {
   let mode = 'read';   // 'read' | 'cloze' | 'trace'
   let noteIdx = 0;
   let dockOpen = true;
+  let showInlineTags = true;
   let inputStyle = 'tiles';
   let peek = false;
   const localLocked = new Set();
@@ -210,15 +211,25 @@ export function renderLabTheater(main, id) {
           <div class="code-card">
             <div class="cc-head">
               <span>${lab.codeId} ${escapeHtml(stripExt(lab.title))}</span>
-              <button type="button" class="mini-pill-btn" data-copy>复制</button>
+              <div class="cc-head-acts">
+                <button type="button" class="mini-pill-btn ${showInlineTags ? 'on' : ''}" data-toggle-tags>注释:${showInlineTags ? '开' : '关'}</button>
+                <button type="button" class="mini-pill-btn" data-copy>复制</button>
+              </div>
             </div>
             <div class="code-lines" id="read-lines">
               ${lab.lines.map((line, i) => {
-                const ni = noteOfLine(i + 1);
-                const act = n && n.lines.includes(i + 1);
+                const ln = i + 1;
+                const ni = noteOfLine(ln);
+                const act = n && n.lines.includes(ln);
+                const startNotes = showInlineTags
+                  ? lab.notes.map((note, idx) => ({ note, idx })).filter(x => x.note.lines[0] === ln)
+                  : [];
+                const chipsHtml = startNotes.map(({ note, idx }) =>
+                  `<button type="button" class="cl-note-chip tone-${note.color} ${idx === noteIdx ? 'active' : ''}" data-pick-ni="${idx}" title="点击查看详细批注">// ${escapeHtml(note.title)}</button>`
+                ).join('');
                 return `<div class="cl ${ni >= 0 ? `has-n nc-${lab.notes[ni].color}` : ''} ${act ? `act-${n.color}` : ''}" data-ni="${ni}">
-                  <span class="cl-no">${String(i + 1).padStart(2, '0')}</span>
-                  <span class="cl-tx">${highlightJava(line) || ' '}</span>
+                  <span class="cl-no">${String(ln).padStart(2, '0')}</span>
+                  <span class="cl-tx">${highlightJava(line) || ' '}${chipsHtml}</span>
                 </div>`;
               }).join('')}
             </div>
@@ -410,12 +421,15 @@ export function renderLabTheater(main, id) {
   main.onclick = (e) => {
     const t = e.target;
     if (t.closest('[data-dock-toggle]')) { dockOpen = !dockOpen; draw({ keepScroll: true }); return; }
+    if (t.closest('[data-toggle-tags]')) { showInlineTags = !showInlineTags; draw({ keepScroll: true }); return; }
     const m = t.closest('[data-mode]');
     if (m) { stopLabTimer(); mode = m.dataset.mode; dockOpen = true; wrongTile = ''; draw(); window.scrollTo({ top: 0, behavior: 'instant' }); return; }
     if (t.closest('[data-copy]')) { copyText(lab.lines.join('\n')); return; }
 
     const nd = t.closest('[data-nd]');
     if (nd) { noteIdx = (noteIdx + Number(nd.dataset.nd) + lab.notes.length) % lab.notes.length; dockOpen = true; draw({ keepScroll: true, scrollActive: true }); return; }
+    const chip = t.closest('[data-pick-ni]');
+    if (chip) { noteIdx = Number(chip.dataset.pickNi); dockOpen = true; draw({ keepScroll: true }); return; }
     const cl = t.closest('#read-lines .cl');
     if (cl && Number(cl.dataset.ni) >= 0) { noteIdx = Number(cl.dataset.ni); dockOpen = true; draw({ keepScroll: true }); return; }
 

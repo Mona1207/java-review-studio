@@ -1,5 +1,5 @@
 // ============================================================================
-// view-path.js — Duolingo 风格 S 型闯关学习地图（首页 + 8 单元 23 关）
+// view-path.js — Duolingo 风格 S 型闯关学习地图（可收起/展开单元 + 弯曲虚线路径）
 // ============================================================================
 import {
   CHAPTERS, ALL_SECTIONS, overallStats, getDaily, DAILY_GOAL,
@@ -20,7 +20,10 @@ const STONE_LABEL = {
   '8.1': '多线程与同步', '8.2': 'Swing 界面'
 };
 const shortLabel = (sec) => STONE_LABEL[sec.id] || strip(sec.title).slice(0, 8);
-const WAVE = [0, -46, -24, 34, 48, 12];
+const WAVE = [0, -50, 42, -38, 44, -24];
+
+let expandedUnits = null;
+let resizeCleanup = null;
 
 function questsHtml(d) {
   const row = (label, cur, goal, href) => {
@@ -37,28 +40,78 @@ function questsHtml(d) {
     ${row('复习 10 张闪卡', d.cards, DAILY_GOAL.cards, '#quiz:flash')}`;
 }
 
+function drawTrailLines(container) {
+  const trails = container.querySelectorAll('.stone-trail');
+  trails.forEach(trail => {
+    const svg = trail.querySelector('.trail-svg');
+    if (!svg || trail.hidden) return;
+    const rect = trail.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
+
+    const stones = [...trail.querySelectorAll('.stone')];
+    if (stones.length < 2) {
+      svg.innerHTML = '';
+      return;
+    }
+
+    svg.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
+    const paths = [];
+    for (let i = 0; i < stones.length - 1; i++) {
+      const r1 = stones[i].getBoundingClientRect();
+      const r2 = stones[i + 1].getBoundingClientRect();
+      const x1 = r1.left + r1.width / 2 - rect.left;
+      const y1 = r1.top + r1.height / 2 - rect.top;
+      const x2 = r2.left + r2.width / 2 - rect.left;
+      const y2 = r2.top + r2.height / 2 - rect.top;
+      const midY = (y1 + y2) / 2;
+      const dx = x2 - x1;
+      let d;
+      if (Math.abs(dx) < 18) {
+        const bend = (i % 2 === 0 ? 1 : -1) * 32;
+        d = `M ${x1.toFixed(1)},${y1.toFixed(1)} Q ${(x1 + bend).toFixed(1)},${midY.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
+      } else {
+        d = `M ${x1.toFixed(1)},${y1.toFixed(1)} C ${x1.toFixed(1)},${midY.toFixed(1)} ${x2.toFixed(1)},${midY.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
+      }
+      const done = stones[i].classList.contains('mastered');
+      paths.push(`<path class="trail-seg ${done ? 'done' : ''}" d="${d}" />`);
+    }
+    svg.innerHTML = paths.join('');
+  });
+}
+
 export function renderPath(main) {
+  if (resizeCleanup) { resizeCleanup(); resizeCleanup = null; }
+
   const s = overallStats();
   const d = getDaily();
   const cur = firstUnmastered();
+  const curUnitIdx = Math.max(0, CHAPTERS.findIndex(ch => ch.sections.some(x => x.id === cur.id)));
+  if (!expandedUnits) expandedUnits = new Set([curUnitIdx]);
+
   const doneQuests = [d.learn >= DAILY_GOAL.learn, d.qs >= DAILY_GOAL.qs, d.cards >= DAILY_GOAL.cards].filter(Boolean).length;
   let openId = '';
 
   const buildUnit = (ch, ui) => {
     const p = chapterProgress(ch);
     const hasCur = ch.sections.some(x => x.id === cur.id);
+    const isOpen = expandedUnits.has(ui);
+    const allDone = p.done === p.total;
     return `
-      <section class="unit unit-${ui % 8}" id="unit-${ui + 1}">
-        <div class="unit-banner">
+      <section class="unit unit-${ui % 8} ${isOpen ? 'is-open' : 'is-collapsed'}" id="unit-${ui + 1}" data-unit-idx="${ui}">
+        <button type="button" class="unit-banner" data-toggle-unit="${ui}" aria-expanded="${isOpen}">
           <div class="ub-left">
-            <span class="ub-kicker">第 ${ui + 1} 单元 · ${p.done}/${p.total} 通关</span>
+            <span class="ub-kicker">第 ${ui + 1} 单元 · ${p.done}/${p.total} 通关${allDone ? ' ★' : ''}</span>
             <h2>${escapeHtml(ch.shortTitle)}</h2>
           </div>
-          <span class="ub-icon">${unitIcon(ui)}</span>
-        </div>
+          <div class="ub-right">
+            <span class="ub-icon">${unitIcon(ui)}</span>
+            <span class="ub-chev" aria-hidden="true">▾</span>
+          </div>
+        </button>
 
-        <div class="stone-trail">
-          ${hasCur ? `<div class="trail-mascot" aria-hidden="true">${mascotSvg('happy', 66)}</div>` : ''}
+        <div class="stone-trail" ${isOpen ? '' : 'hidden'}>
+          <svg class="trail-svg" aria-hidden="true"></svg>
+          ${hasCur ? `<div class="trail-mascot" aria-hidden="true">${mascotSvg('happy', 64)}</div>` : ''}
           ${ch.sections.map((sec, si) => {
             const mastered = isSecMastered(sec.id);
             const isCur = sec.id === cur.id;
@@ -85,6 +138,8 @@ export function renderPath(main) {
       </section>`;
   };
 
+  const allExpanded = expandedUnits.size === CHAPTERS.length;
+
   main.innerHTML = `
   <div class="view-fade path-layout">
     <div class="path-main">
@@ -98,6 +153,13 @@ export function renderPath(main) {
         </details>
         ${s.mistakes ? `<a class="nudge-pill bad" href="#quiz:review" data-enter>🩹 ${s.mistakes} 道错题等你清零 ›</a>`
           : s.due ? `<a class="nudge-pill" href="#quiz:flash" data-enter>🃏 ${s.due} 张闪卡到期复习 ›</a>` : ''}
+      </div>
+
+      <div class="path-controls">
+        <span class="pc-stat" id="path-expand-stat">8 个单元 · 已展开 ${expandedUnits.size}/${CHAPTERS.length}</span>
+        <div class="pc-actions">
+          <button type="button" class="mini-pill-btn" data-expand-all>${allExpanded ? '仅看当前单元' : '全部展开'}</button>
+        </div>
       </div>
 
       ${CHAPTERS.map(buildUnit).join('')}
@@ -120,7 +182,7 @@ export function renderPath(main) {
         <div class="unit-jumps">
           ${CHAPTERS.map((ch, i) => {
             const p = chapterProgress(ch);
-            return `<button type="button" class="uj-btn ${p.done === p.total ? 'done' : ''}" data-jump-unit="unit-${i + 1}">
+            return `<button type="button" class="uj-btn ${p.done === p.total ? 'done' : ''}" data-jump-unit="${i}">
               <span>第${i + 1}章 ${escapeHtml(ch.shortTitle)}</span>
               <b>${p.done}/${p.total}</b>
             </button>`;
@@ -130,10 +192,34 @@ export function renderPath(main) {
     </aside>
   </div>`;
 
+  const syncControlBar = () => {
+    const stat = main.querySelector('#path-expand-stat');
+    if (stat) stat.textContent = `8 个单元 · 已展开 ${expandedUnits.size}/${CHAPTERS.length}`;
+    const btn = main.querySelector('[data-expand-all]');
+    if (btn) btn.textContent = expandedUnits.size === CHAPTERS.length ? '仅看当前单元' : '全部展开';
+  };
+
+  const setUnitOpen = (ui, open) => {
+    const secEl = main.querySelector(`.unit[data-unit-idx="${ui}"]`);
+    if (!secEl) return;
+    const banner = secEl.querySelector('.unit-banner');
+    const trail = secEl.querySelector('.stone-trail');
+    if (open) expandedUnits.add(ui);
+    else expandedUnits.delete(ui);
+    secEl.classList.toggle('is-open', open);
+    secEl.classList.toggle('is-collapsed', !open);
+    banner.setAttribute('aria-expanded', String(open));
+    trail.hidden = !open;
+    if (!open && openId && secEl.querySelector(`[data-pop="${openId}"]`)) closeAllPops();
+  };
+
+  const scheduleDraw = () => requestAnimationFrame(() => drawTrailLines(main));
+
   const closeAllPops = () => {
     main.querySelectorAll('.stone-pop').forEach(p => { p.hidden = true; });
     main.querySelectorAll('.stone').forEach(b => b.setAttribute('aria-expanded', 'false'));
     openId = '';
+    scheduleDraw();
   };
 
   const openPop = (id) => {
@@ -157,14 +243,38 @@ export function renderPath(main) {
       </div>
       <a class="duo-btn duo-green btn-block" href="${hashOf('chapters', sec.id)}" data-enter>${mastered ? '再复习一遍' : '开始闯关 · +30 XP'}</a>`;
     pop.hidden = false;
+    scheduleDraw();
   };
 
-  main.addEventListener('click', (e) => {
-    const jump = e.target.closest('[data-jump-unit]');
-    if (jump) {
-      document.getElementById(jump.dataset.jumpUnit)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  main.onclick = (e) => {
+    const expAll = e.target.closest('[data-expand-all]');
+    if (expAll) {
+      const collapseToCurrent = expandedUnits.size === CHAPTERS.length;
+      CHAPTERS.forEach((_, i) => setUnitOpen(i, collapseToCurrent ? i === curUnitIdx : true));
+      syncControlBar();
+      scheduleDraw();
       return;
     }
+
+    const tog = e.target.closest('[data-toggle-unit]');
+    if (tog) {
+      const ui = Number(tog.dataset.toggleUnit);
+      setUnitOpen(ui, !expandedUnits.has(ui));
+      syncControlBar();
+      scheduleDraw();
+      return;
+    }
+
+    const jump = e.target.closest('[data-jump-unit]');
+    if (jump) {
+      const ui = Number(jump.dataset.jumpUnit);
+      setUnitOpen(ui, true);
+      syncControlBar();
+      scheduleDraw();
+      document.getElementById(`unit-${ui + 1}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
     const stone = e.target.closest('[data-stone]');
     if (stone) {
       e.stopPropagation();
@@ -174,5 +284,10 @@ export function renderPath(main) {
       return;
     }
     if (!e.target.closest('.stone-pop')) closeAllPops();
-  });
+  };
+
+  scheduleDraw();
+  const onResize = () => scheduleDraw();
+  window.addEventListener('resize', onResize);
+  resizeCleanup = () => window.removeEventListener('resize', onResize);
 }

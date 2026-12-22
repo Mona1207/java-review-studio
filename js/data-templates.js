@@ -62,14 +62,14 @@ public class StudentMaxApp {
       '实现接口方法必须加 public，否则权限降级编译报错',
       '父类数组 Shape[] 装子类对象，循环调 s.area() 触发动态绑定'
     ],
-    code: `abstract class Shape { abstract double area(); }
-interface Printable { void printInfo(); }
+    code: `abstract class Shape { abstract double area(); }  // 1. 抽象父类+抽象方法
+interface Printable { void printInfo(); }         // 2. 接口默认 public abstract
 
-class Circle extends Shape implements Printable {
+class Circle extends Shape implements Printable { // 3. 先 extends 后 implements
     private double r;
     public Circle(double r) { this.r = r; }
     double area() { return Math.PI * r * r; }
-    public void printInfo() { System.out.printf("圆面积: %.2f%n", area()); }
+    public void printInfo() { System.out.printf("圆面积: %.2f%n", area()); } // 4. 接口实现必加 public
 }
 
 class Rectangle extends Shape implements Printable {
@@ -81,9 +81,9 @@ class Rectangle extends Shape implements Printable {
 
 public class ShapePolyApp {
     public static void main(String[] args) {
-        Shape[] shapes = { new Circle(2.0), new Rectangle(3.0, 4.0) };
+        Shape[] shapes = { new Circle(2.0), new Rectangle(3.0, 4.0) }; // 5. 父类数组装子类对象
         for (Shape s : shapes) {
-            System.out.printf("面积 = %.2f%n", s.area()); // 多态动态绑定
+            System.out.printf("面积 = %.2f%n", s.area()); // 6. 多态动态绑定
         }
     }
 }`,
@@ -148,16 +148,16 @@ public class ScoreWriterApp {
       '方法头用 throws + 异常类名；方法体用 throw new + 异常对象',
       'catch 中通过 e.getMessage() 取出提示文字'
     ],
-    code: `class InvalidScoreException extends Exception {
+    code: `class InvalidScoreException extends Exception {   // 1. 继承受检异常父类
     public InvalidScoreException(String msg) {
-        super(msg);
+        super(msg);                                 // 2. 把提示交给父类保存
     }
 }
 
 public class ScoreCheckApp {
-    static void checkScore(double score) throws InvalidScoreException {
+    static void checkScore(double score) throws InvalidScoreException { // 3. 方法头声明 throws
         if (score < 0 || score > 100) {
-            throw new InvalidScoreException("非法成绩: " + score);
+            throw new InvalidScoreException("非法成绩: " + score);       // 4. 方法体手动 throw
         }
         System.out.println("成绩合法: " + score);
     }
@@ -166,7 +166,7 @@ public class ScoreCheckApp {
         try {
             checkScore(92.0);
             checkScore(120.0);
-        } catch (InvalidScoreException e) {
+        } catch (InvalidScoreException e) {         // 5. 捕获并打印异常信息
             System.out.println("捕获异常: " + e.getMessage());
         }
     }
@@ -190,25 +190,25 @@ public class ScoreCheckApp {
       'Thread.sleep(...) 必须捕获 InterruptedException',
       '启动线程必须调用 t.start()，绝不能写 t.run()'
     ],
-    code: `class TicketWindow implements Runnable {
+    code: `class TicketWindow implements Runnable {            // 1. 实现 Runnable 共享余票
     private int tickets = 10;
 
     @Override
     public void run() {
         while (true) {
-            synchronized (this) {
+            synchronized (this) {                   // 2. 加锁防止超卖/重票
                 if (tickets <= 0) break;
                 System.out.println(Thread.currentThread().getName() + " 售出第 " + tickets-- + " 张");
             }
-            try { Thread.sleep(20); } catch (InterruptedException e) {}
+            try { Thread.sleep(20); } catch (InterruptedException e) {} // 3. 休眠须捕获中断异常
         }
     }
 }
 
 public class TicketApp {
     public static void main(String[] args) {
-        TicketWindow task = new TicketWindow();
-        new Thread(task, "窗口1").start();
+        TicketWindow task = new TicketWindow();     // 4. 多个线程共用同一个任务对象
+        new Thread(task, "窗口1").start();          // 5. 必须调 start() 启动线程
         new Thread(task, "窗口2").start();
     }
 }`,
