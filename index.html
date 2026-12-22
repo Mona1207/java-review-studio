@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Java 拾光手账 · 互动复习馆 | 《Java 语言程序设计》期末全攻略</title>
+  <meta name="description" content="融合《Java 复习宝典》8大核心章节与《Java 实验高频代码精讲讲义（手绘批注版）》，提供交互式四色手绘批注代码馆、变量单步追踪、JVM内存与Scanner缓冲区可视化实验室、5大万能编程骨架默写台与66题实战自测系统。" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230F273D'/%3E%3Cpath d='M18 30h22v10c0 6.6-4.9 12-11 12s-11-5.4-11-12V30z' fill='%2316A394'/%3E%3Cpath d='M40 33h5a4 4 0 0 1 0 8h-5' fill='none' stroke='%23FAF6EE' stroke-width='3.5' stroke-linecap='round'/%3E%3Cpath d='M25 23c0-3 3-3 3-6M32 23c0-3 3-3 3-6' fill='none' stroke='%23EAB354' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@600;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <a href="#main-content" class="skip-link">跳转到主内容</a>
+
+  <header class="site-header" id="site-header">
+    <div class="header-inner">
+      <a href="#hub" class="brand" id="brand-logo" aria-label="Java 拾光手账首页">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
+            <rect width="36" height="36" rx="9" fill="var(--ink-deep)" />
+            <path d="M9 17h13v5.5c0 3.6-2.9 6.5-6.5 6.5S9 26.1 9 22.5V17z" fill="var(--teal-500)" />
+            <path d="M22 18.8h2.8a2.5 2.5 0 0 1 0 5H22" stroke="#FAF6EE" stroke-width="2.2" stroke-linecap="round" />
+            <path d="M13.5 13c0-1.8 1.8-1.8 1.8-3.8M18 13c0-1.8 1.8-1.8 1.8-3.8" stroke="#EAB354" stroke-width="2" stroke-linecap="round" />
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-title">Java 拾光手账</span>
+          <span class="brand-sub">期末全攻略 · 互动精讲馆</span>
+        </span>
+      </a>
+
+      <nav class="primary-nav" id="primary-nav" aria-label="主导航">
+        <a href="#hub" class="nav-link" data-route="hub">复习总览</a>
+        <a href="#chapters" class="nav-link" data-route="chapters">核心精讲</a>
+        <a href="#labs" class="nav-link" data-route="labs">手绘批注馆</a>
+        <a href="#playground" class="nav-link" data-route="playground">互动实验室</a>
+        <a href="#templates" class="nav-link" data-route="templates">万能骨架</a>
+        <a href="#quiz" class="nav-link" data-route="quiz">实战题库</a>
+        <a href="#cheatsheet" class="nav-link" data-route="cheatsheet">考前急救卡</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="icon-btn search-trigger" id="open-search-btn" title="全局搜索 (Ctrl+K / /)" aria-label="打开全局搜索">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <span class="search-label">搜索考点</span>
+          <kbd class="kbd-hint">/</kbd>
+        </button>
+
+        <button type="button" class="icon-btn theme-btn" id="theme-toggle-btn" title="切换护眼夜间模式" aria-label="切换明暗主题">
+          <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+          <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+        </button>
+
+        <button type="button" class="icon-btn mobile-menu-btn" id="mobile-menu-btn" aria-label="展开导航菜单" aria-expanded="false">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="mobile-nav-drawer" id="mobile-nav-drawer" hidden>
+      <a href="#hub" class="mobile-nav-link" data-route="hub">复习总览</a>
+      <a href="#chapters" class="mobile-nav-link" data-route="chapters">核心精讲（8章23节）</a>
+      <a href="#labs" class="mobile-nav-link" data-route="labs">手绘批注馆（14个代码）</a>
+      <a href="#playground" class="mobile-nav-link" data-route="playground">互动实验室（5大模拟器）</a>
+      <a href="#templates" class="mobile-nav-link" data-route="templates">万能编程骨架（5套默写）</a>
+      <a href="#quiz" class="mobile-nav-link" data-route="quiz">实战题库与闪卡（66题）</a>
+      <a href="#cheatsheet" class="mobile-nav-link" data-route="cheatsheet">考前10分钟急救卡</a>
+    </div>
+  </header>
+
+  <main id="main-content" class="main-container" tabindex="-1">
+    <!-- Dynamic route view mounts here -->
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-left">
+        <strong>Java 拾光手账 · 互动复习馆</strong>
+        <p>整合《Java 语言程序设计复习宝典》与《Java 实验高频代码精讲讲义（手绘批注版）》，并拓展集合/排序/线程同步/可视化互动实验。</p>
+      </div>
+      <div class="footer-right">
+        <span class="footer-stat" id="footer-progress-text">本地学习进度自动保存</span>
+        <button type="button" class="text-btn danger-text" id="reset-progress-btn">重置学习进度</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Global Search Modal -->
+  <div class="modal-backdrop" id="search-modal" hidden role="dialog" aria-modal="true" aria-labelledby="search-modal-title">
+    <div class="modal-sheet search-sheet">
+      <div class="search-modal-header">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <h2 id="search-modal-title" class="sr-only">全局搜索考点、代码与真题</h2>
+        <input type="search" id="global-search-input" placeholder="输入关键字搜索：如 Scanner、protected、TreeSet、转置、EOFException..." autocomplete="off" />
+        <button type="button" class="icon-btn" id="close-search-btn" aria-label="关闭搜索">ESC</button>
+      </div>
+      <div class="search-quick-tags" id="search-quick-tags">
+        <button type="button" class="quick-tag" data-q="Scanner">Scanner 吃回车</button>
+        <button type="button" class="quick-tag" data-q="protected">protected 权限</button>
+        <button type="button" class="quick-tag" data-q="重写">重载 vs 重写</button>
+        <button type="button" class="quick-tag" data-q="TreeSet">TreeSet</button>
+        <button type="button" class="quick-tag" data-q="EOFException">二进制流</button>
+        <button type="button" class="quick-tag" data-q="Runnable">多线程</button>
+      </div>
+      <div class="search-results" id="global-search-results"></div>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div class="toast-region" id="toast-region" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
