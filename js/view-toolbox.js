@@ -48,6 +48,7 @@ export function renderToolbox(main, callbacks) {
             </button>`;
         }).join('')}
       </div>
+      <a href="#wrongbook" class="duo-btn duo-green btn-sm btn-block" style="margin-top:4px;">🦅 切到「码小鹰 · Java 押题错题 33 题」多邻国专练 →</a>
     </section>
 
     <!-- 2. 当前科目复习档案 -->

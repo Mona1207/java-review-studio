@@ -2,6 +2,7 @@
 // core.js — 三科统一状态管理、科目切换、进度导入/导出、高亮器、响应式智能表格与路由
 // ============================================================================
 import { SUBJECTS, SUBJECT_MAP } from './subjects/index.js';
+import { getWbSnapshot, restoreWbSnapshot, resetWbAll } from './wrongbook/storage.js';
 
 export { SUBJECTS, SUBJECT_MAP };
 
@@ -148,6 +149,7 @@ export function resetAllProgress() {
   const theme = rootState.theme;
   const activeSubject = rootState.activeSubject;
   Object.assign(rootState, rootDefaults(), { theme, activeSubject });
+  resetWbAll();
   save();
 }
 
@@ -157,7 +159,8 @@ export function exportProgressObject() {
     app: 'shiguang-review-hub',
     version: 3,
     exportedAt: new Date().toISOString(),
-    data: rootState
+    data: rootState,
+    wrongbook: getWbSnapshot()
   };
 }
 
@@ -191,10 +194,13 @@ export function parseProgressBackup(rawText) {
 
   // 支持完整封装体或直接 data / 旧版单科存档
   let nextRoot = null;
+  let nextWb = null;
   if (parsed && parsed.app === 'shiguang-review-hub' && parsed.data && parsed.data.subjects) {
     nextRoot = parsed.data;
+    if (parsed.wrongbook) nextWb = parsed.wrongbook;
   } else if (parsed && parsed.subjects && (parsed.subjects.java || parsed.subjects.physics || parsed.subjects.discrete)) {
     nextRoot = parsed;
+    if (parsed.wrongbook) nextWb = parsed.wrongbook;
   } else if (parsed && (parsed.sec || parsed.quizAnswers || parsed.xp !== undefined)) {
     // 兼容旧版单科备份：自动导入到当前科目
     nextRoot = {
@@ -213,7 +219,8 @@ export function parseProgressBackup(rawText) {
       java: mergeSubject('java', nextRoot.subjects?.java),
       physics: mergeSubject('physics', nextRoot.subjects?.physics),
       discrete: mergeSubject('discrete', nextRoot.subjects?.discrete)
-    }
+    },
+    _wrongbook: nextWb
   };
 
   const summary = SUBJECTS.map(s => {
@@ -221,11 +228,17 @@ export function parseProgressBackup(rawText) {
     const doneQ = Object.keys(st.quizAnswers).length + Object.keys(st.qdone).length;
     return `${s.emoji} ${s.name}：${st.xp} XP · ${doneQ} 题`;
   });
+  if (nextWb && nextWb.records?.original) {
+    const wbOk = Object.values(nextWb.records.original).filter(r => r && r.status === 'correct').length;
+    summary.push(`🦅 Java 押题错题 33 题：${nextWb.xp || 0} XP · 已掌握 ${wbOk}/33 题`);
+  }
   return { ok: true, data: normalized, summary };
 }
 
 export function applyProgressBackup(normalized) {
-  Object.assign(rootState, normalized);
+  const { _wrongbook, ...rest } = normalized;
+  Object.assign(rootState, rest);
+  if (_wrongbook) restoreWbSnapshot(_wrongbook);
   save();
 }
 
@@ -456,7 +469,7 @@ export function makeCodeChoices(answer, pool = [], subjId = rootState.activeSubj
 }
 
 // -------------------- 路由 --------------------
-export const ROUTES = ['hub', 'chapters', 'labs', 'playground', 'templates', 'quiz', 'cheatsheet', 'toolbox'];
+export const ROUTES = ['hub', 'chapters', 'labs', 'playground', 'templates', 'quiz', 'wrongbook', 'cheatsheet', 'toolbox'];
 export function getRoute() {
   const hash = (location.hash || '#hub').replace(/^#\/?/, '');
   const i = hash.indexOf(':');

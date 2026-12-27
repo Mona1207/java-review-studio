@@ -8,6 +8,7 @@ import {
   showToast, escapeHtml, highlightContent, norm, shuffle, navigate, hashOf, ring
 } from './core.js';
 import { mascotSvg, speech } from './mascot.js';
+import { getWbBankStats } from './wrongbook/storage.js';
 
 const bank = { subjId: '', group: 'all', filter: 'all', pos: 0 };
 let mockTimer = null;
@@ -118,11 +119,25 @@ export function renderPracticeHub(main) {
   const due = dueCards().length;
   const lastMock = (st.mockHist || [])[0];
 
+  const wbStats = getWbBankStats('original');
+
   main.innerHTML = `
   <div class="view-fade hub-wrap">
     ${speech('happy', `${subj.mascotName}练习场`, `<p>${escapeHtml(subj.name)}共收录 ${subj.quiz.length} 道精选题与 ${subj.flashcards.length} 张闪卡，每次专心练一件事！</p>`, 'compact', subj.id)}
 
     <div class="practice-cards">
+      ${
+        subj.id === 'java'
+          ? `<a class="p-card p-green" href="#wrongbook">
+              <span class="p-ico">🦅</span>
+              <span class="p-mid">
+                <strong>码小鹰 · Java 押题错题 33 题（多邻国专练）</strong>
+                <small>山西大学三套押题卷 33 原题 + 33 变式 · 词条拼装、做错末尾复刷与速背红宝书</small>
+              </span>
+              <span class="p-pill ${wbStats.correct < 33 ? 'hot' : ''}">${wbStats.correct}/33</span>
+            </a>`
+          : ''
+      }
       <a class="p-card p-blue" href="#quiz:bank" data-enter>
         <span class="p-ico">🎯</span>
         <span class="p-mid">

@@ -12,6 +12,8 @@ import { renderLesson } from './view-lesson.js';
 import { renderCodeHub, renderLabTheater, renderTemplateTheater, stopLabTimer } from './view-code.js';
 import { renderQuiz, stopQuizTimer, jumpToQuestion } from './view-practice.js';
 import { renderToolbox, renderSubTool } from './view-toolbox.js';
+import { renderWrongbook, cleanupWrongbook, getWrongbookBadgeCount } from './wrongbook/view-wrongbook.js';
+import { subscribeWb } from './wrongbook/storage.js';
 
 let pendingEnter = false;
 let openSearchModal = () => {};
@@ -144,6 +146,15 @@ function handleImportDone() {
   renderRoute();
 }
 
+function handleSwitchSubjectAndRoute(id, targetRoute = 'hub') {
+  if (setSubject(id)) {
+    syncSubjectChrome();
+    const subj = getSubject();
+    showToast(`已切换到 ${subj.emoji} ${subj.name}`);
+  }
+  navigate(targetRoute);
+}
+
 function updateStats() {
   const s = overallStats();
   const streakEl = document.getElementById('stat-streak');
@@ -155,8 +166,15 @@ function updateStats() {
     badge.textContent = s.mistakes > 99 ? '99+' : String(s.mistakes);
     badge.hidden = s.mistakes === 0;
   }
+  const wbBadge = document.getElementById('tab-wb-badge');
+  if (wbBadge) {
+    const cnt = getWrongbookBadgeCount();
+    wbBadge.textContent = cnt > 99 ? '99+' : String(cnt);
+    wbBadge.hidden = cnt === 0;
+  }
 }
 onSave(updateStats);
+subscribeWb(updateStats);
 
 // -------------------- 路由渲染 --------------------
 function isImmersive(route, param) {
@@ -172,6 +190,7 @@ function tabGroup(route) {
   if (route === 'hub' || route === 'chapters') return 'hub';
   if (route === 'labs' || route === 'templates') return 'labs';
   if (route === 'quiz') return 'quiz';
+  if (route === 'wrongbook') return 'wrongbook';
   return 'toolbox';
 }
 
@@ -180,6 +199,7 @@ let prevHash = '';
 function renderRoute() {
   stopLabTimer();
   stopQuizTimer();
+  cleanupWrongbook();
   SUBJECTS.forEach(s => s.visual?.stopSimAnim?.());
 
   const curHash = location.hash || '#hub';
@@ -220,6 +240,11 @@ function renderRoute() {
     renderTemplateTheater(main, param);
   } else if (route === 'quiz') {
     renderQuiz(main, param);
+  } else if (route === 'wrongbook') {
+    renderWrongbook(main, {
+      switchSubjectAndRoute: handleSwitchSubjectAndRoute,
+      onStatsUpdate: updateStats
+    });
   } else if (route === 'toolbox') {
     renderToolbox(main, {
       openSearch: openSearchModal,
