@@ -306,15 +306,152 @@ pre code {
   justify-content: space-between;
   gap: 12px;
 }
+.brand-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   color: var(--ink);
   font-weight: 900;
-  font-size: 1.12rem;
+  font-size: 1.08rem;
 }
-.brand-dot { display: flex; }
+.brand-switch {
+  font-family: var(--font-sans);
+  padding: 4px 10px 4px 5px;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, border-color 140ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.brand-switch:hover,
+.brand-switch[aria-expanded="true"] {
+  background: var(--card-soft);
+  border-color: var(--line);
+}
+.brand-caret {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  transition: transform 160ms ease;
+  margin-left: -2px;
+}
+.brand-switch[aria-expanded="true"] .brand-caret {
+  transform: rotate(180deg);
+  color: var(--ink);
+}
+.brand-dot { display: flex; flex-shrink: 0; }
+
+.subj-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 140;
+  width: min(312px, calc(100vw - 24px));
+  padding: 8px;
+  border-radius: 18px;
+  background: var(--card);
+  border: 2px solid var(--line-strong);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  animation: popIn 140ms ease;
+}
+.subj-dropdown[hidden] { display: none; }
+.subj-dd-head {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--ink-muted);
+  padding: 4px 8px 6px;
+  border-bottom: 1.5px solid var(--line);
+  margin-bottom: 2px;
+}
+.subj-dd-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 13px;
+  border: 2px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.subj-dd-item:hover { background: var(--card-soft); }
+.subj-dd-item.active {
+  background: var(--green-soft);
+  border-color: var(--green);
+}
+.subj-dd-emo {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--card-soft);
+  border: 1.5px solid var(--line);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.12rem;
+  flex-shrink: 0;
+}
+.subj-dd-item.active .subj-dd-emo {
+  background: var(--card);
+  border-color: var(--green);
+}
+.subj-dd-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.subj-dd-main strong {
+  font-size: 0.92rem;
+  font-weight: 900;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.subj-dd-item.active .subj-dd-main strong { color: var(--green-text); }
+.subj-dd-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: var(--card-soft);
+  color: var(--ink-muted);
+}
+.subj-dd-item.active .subj-dd-badge {
+  background: var(--card);
+  color: var(--green-text);
+}
+.subj-dd-main small {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.subj-dd-check {
+  font-size: 0.95rem;
+  font-weight: 900;
+  color: var(--green-text);
+  width: 18px;
+  text-align: center;
+  flex-shrink: 0;
+}
 
 .desk-nav {
   display: flex;
@@ -2080,8 +2217,12 @@ body.immersive-mode .main-shell {
   :root { --top-h: 56px; }
   body { padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 12px); }
   .desk-nav { display: none; }
-  .topbar-inner { padding: 0 14px; }
-  .brand-name { font-size: 1.02rem; }
+  .topbar-inner { padding: 0 12px; gap: 8px; }
+  .brand-name { font-size: 0.98rem; }
+  .brand-switch { padding: 3px 8px 3px 4px; gap: 7px; }
+  .top-stats { gap: 6px; }
+  .stat-pill { padding: 4px 8px; font-size: 0.82rem; }
+  .top-stats .icon-circle { width: 36px; height: 36px; border-radius: 11px; }
   .main-shell { padding: 16px 14px 26px; }
 
   .path-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
@@ -2107,12 +2248,12 @@ body.immersive-mode .main-shell {
     bottom: 0;
     z-index: 100;
     height: calc(var(--tab-h) + env(safe-area-inset-bottom));
-    padding: 4px 6px env(safe-area-inset-bottom);
+    padding: 4px 8px env(safe-area-inset-bottom);
     background: var(--card);
     border-top: 2px solid var(--line);
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 2px;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
   }
   .tab-item {
     display: flex;
@@ -2122,7 +2263,7 @@ body.immersive-mode .main-shell {
     gap: 2px;
     border-radius: 13px;
     color: var(--ink-muted);
-    font-size: 0.7rem;
+    font-size: 0.74rem;
     font-weight: 800;
     white-space: nowrap;
     border: 2px solid transparent;
@@ -2158,6 +2299,15 @@ body.immersive-mode .main-shell {
   .search-sheet { align-self: flex-start; border-radius: 0 0 24px 24px; }
 }
 
+@media (max-width: 440px) {
+  .topbar-inner { padding: 0 8px; gap: 5px; }
+  .brand-name { font-size: 0.92rem; }
+  .brand-switch { padding: 3px 6px 3px 3px; gap: 5px; }
+  .top-stats { gap: 4px; }
+  .stat-pill { padding: 4px 6px; font-size: 0.78rem; }
+  .top-stats .icon-circle { width: 34px; height: 34px; }
+}
+
 @media print {
   .topbar, .tabbar, .im-top, .banner-actions { display: none !important; }
   body { background: #FFF; color: #111; padding: 0; }
@@ -2165,8 +2315,14 @@ body.immersive-mode .main-shell {
 }
 
 /* ==========================================================================
-   6. 三科统一视觉升级：科目微调、切换台、进度导入导出、物理/离散可视化与人性化表格
+   6. 四科统一视觉升级：科目微调、切换台、进度导入导出、物理/离散可视化与人性化表格
    ========================================================================== */
+[data-subject="javaReview"] .dn-item.active,
+[data-subject="javaReview"] .tab-item.active {
+  background: var(--green-soft);
+  border-color: var(--green);
+  color: var(--green-text);
+}
 [data-subject="physics"] .dn-item.active,
 [data-subject="physics"] .tab-item.active {
   background: var(--blue-soft);
@@ -2195,7 +2351,7 @@ body.immersive-mode .main-shell {
   padding-bottom: 200px;
 }
 
-/* 紧凑型三科快捷切换条（百宝箱顶部，单行极简不占位） */
+/* 紧凑型四科快捷切换条（百宝箱顶部，桌面 4x1 / 手机 2x2） */
 .subj-mini-box {
   background: var(--card);
   border: 2px solid var(--line);
@@ -2217,8 +2373,13 @@ body.immersive-mode .main-shell {
 }
 .subj-mini-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 7px;
+}
+@media (max-width: 680px) {
+  .subj-mini-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .subj-pill {
   font-family: var(--font-sans);

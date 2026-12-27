@@ -2,7 +2,10 @@
 // core.js — 三科统一状态管理、科目切换、进度导入/导出、高亮器、响应式智能表格与路由
 // ============================================================================
 import { SUBJECTS, SUBJECT_MAP } from './subjects/index.js';
-import { getWbSnapshot, restoreWbSnapshot, resetWbAll } from './wrongbook/storage.js';
+import {
+  getWbSnapshot, restoreWbSnapshot, resetWbAll,
+  getWbStore, getWbBankStats, getWbMistakeIds
+} from './wrongbook/storage.js';
 
 export { SUBJECTS, SUBJECT_MAP };
 
@@ -142,6 +145,11 @@ export function setSubject(id) {
 
 export function resetCurrentSubject() {
   const id = rootState.activeSubject;
+  if (id === 'javaReview') {
+    resetWbAll();
+    save();
+    return;
+  }
   rootState.subjects[id] = subjectDefaults(id);
   save();
 }
@@ -223,14 +231,14 @@ export function parseProgressBackup(rawText) {
     _wrongbook: nextWb
   };
 
-  const summary = SUBJECTS.map(s => {
+  const summary = SUBJECTS.filter(s => !s.isWrongbook).map(s => {
     const st = normalized.subjects[s.id];
     const doneQ = Object.keys(st.quizAnswers).length + Object.keys(st.qdone).length;
     return `${s.emoji} ${s.name}：${st.xp} XP · ${doneQ} 题`;
   });
   if (nextWb && nextWb.records?.original) {
     const wbOk = Object.values(nextWb.records.original).filter(r => r && r.status === 'correct').length;
-    summary.push(`🦅 Java 押题错题 33 题：${nextWb.xp || 0} XP · 已掌握 ${wbOk}/33 题`);
+    summary.push(`🦅 Java复习：${nextWb.xp || 0} XP · 已掌握 ${wbOk}/33 题`);
   }
   return { ok: true, data: normalized, summary };
 }
@@ -274,7 +282,7 @@ export function bumpDaily(kind, n = 1, id = rootState.activeSubject) {
   touchStreak();
 }
 export function totalGlobalXp() {
-  return SUBJECTS.reduce((sum, s) => sum + (getSubjState(s.id).xp || 0), 0);
+  return SUBJECTS.reduce((sum, s) => sum + (overallStats(s.id).xp || 0), 0);
 }
 
 // -------------------- 小节掌握度 --------------------
@@ -325,6 +333,23 @@ export function firstUnmastered(subjId = rootState.activeSubject) {
 
 // -------------------- 科目统计 --------------------
 export function overallStats(subjId = rootState.activeSubject) {
+  if (subjId === 'javaReview') {
+    const wb = getWbStore();
+    const orig = getWbBankStats('original');
+    const pct = orig.total ? Math.round((orig.correct / orig.total) * 100) : 0;
+    return {
+      secM: orig.correct, secT: orig.total,
+      labM: 0, labT: 0,
+      tplM: 0, tplT: 0,
+      mastered: orig.correct, total: orig.total,
+      qOk: orig.correct, qT: orig.total,
+      pct,
+      xp: wb.xp || 0,
+      streak: Math.max(getStreakDays(), wb.streakDays || 0),
+      mistakes: getWbMistakeIds().length,
+      due: 0
+    };
+  }
   const subj = getSubject(subjId);
   const st = getSubjState(subjId);
   const secM = subj.allSections.filter(s => isSecMastered(s.id, subjId)).length;
@@ -469,7 +494,7 @@ export function makeCodeChoices(answer, pool = [], subjId = rootState.activeSubj
 }
 
 // -------------------- 路由 --------------------
-export const ROUTES = ['hub', 'chapters', 'labs', 'playground', 'templates', 'quiz', 'wrongbook', 'cheatsheet', 'toolbox'];
+export const ROUTES = ['hub', 'chapters', 'labs', 'playground', 'templates', 'quiz', 'cheatsheet', 'toolbox'];
 export function getRoute() {
   const hash = (location.hash || '#hub').replace(/^#\/?/, '');
   const i = hash.indexOf(':');

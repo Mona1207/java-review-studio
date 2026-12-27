@@ -1,5 +1,5 @@
 // ============================================================================
-// app.js — 三科统一路由、全屏专注模式、科目主题同步、全局搜索与进度恢复联动
+// app.js — 四科统一路由、全屏专注模式、科目切换菜单、全局搜索与进度恢复联动
 // ============================================================================
 import {
   SUBJECTS, rootState, save, onSave, getSubject, getSubjectId, setSubject,
@@ -12,7 +12,10 @@ import { renderLesson } from './view-lesson.js';
 import { renderCodeHub, renderLabTheater, renderTemplateTheater, stopLabTimer } from './view-code.js';
 import { renderQuiz, stopQuizTimer, jumpToQuestion } from './view-practice.js';
 import { renderToolbox, renderSubTool } from './view-toolbox.js';
-import { renderWrongbook, cleanupWrongbook, getWrongbookBadgeCount } from './wrongbook/view-wrongbook.js';
+import {
+  renderWbHub, renderWbGuidebook, renderWbPractice,
+  buildWbSearchItems, cleanupWrongbook
+} from './wrongbook/view-wrongbook.js';
 import { subscribeWb } from './wrongbook/storage.js';
 
 let pendingEnter = false;
@@ -35,6 +38,9 @@ function toggleTheme() {
 }
 
 function buildSearchIndex(subj) {
+  if (subj.isWrongbook) {
+    return buildWbSearchItems(updateStats);
+  }
   const items = [];
   subj.allSections.forEach(s => {
     const d = subj.deep[s.id];
@@ -82,6 +88,76 @@ function buildSearchIndex(subj) {
   return items;
 }
 
+// -------------------- 顶部四科下拉切换菜单 --------------------
+function renderSubjectDropdown() {
+  const menu = document.getElementById('subj-dropdown');
+  if (!menu) return;
+  const curId = getSubjectId();
+  menu.innerHTML = `
+    <div class="subj-dd-head">📚 切换复习科目（共 ${SUBJECTS.length} 科）</div>
+    ${SUBJECTS.map(item => {
+      const active = item.id === curId;
+      const st = overallStats(item.id);
+      return `
+        <button type="button" class="subj-dd-item ${active ? 'active' : ''}" role="menuitemradio" aria-checked="${active}" data-dd-subj="${item.id}">
+          <span class="subj-dd-emo" aria-hidden="true">${item.emoji}</span>
+          <span class="subj-dd-main">
+            <strong>${escapeHtml(item.name)} <span class="subj-dd-badge">${escapeHtml(item.badge)}</span></strong>
+            <small>${st.pct}% 已掌握 · ⭐ ${st.xp} XP</small>
+          </span>
+          <span class="subj-dd-check" aria-hidden="true">${active ? '✓' : ''}</span>
+        </button>`;
+    }).join('')}`;
+
+  menu.querySelectorAll('[data-dd-subj]').forEach(btn => {
+    btn.onclick = () => {
+      const targetId = btn.dataset.ddSubj;
+      closeSubjectMenu();
+      if (targetId === getSubjectId()) return;
+      handleSwitchSubject(targetId);
+    };
+  });
+}
+
+function openSubjectMenu() {
+  const btn = document.getElementById('brand-switch-btn');
+  const menu = document.getElementById('subj-dropdown');
+  if (!btn || !menu) return;
+  renderSubjectDropdown();
+  menu.hidden = false;
+  btn.setAttribute('aria-expanded', 'true');
+}
+
+function closeSubjectMenu() {
+  const btn = document.getElementById('brand-switch-btn');
+  const menu = document.getElementById('subj-dropdown');
+  if (!btn || !menu) return;
+  menu.hidden = true;
+  btn.setAttribute('aria-expanded', 'false');
+}
+
+function initSubjectMenu() {
+  const btn = document.getElementById('brand-switch-btn');
+  const menu = document.getElementById('subj-dropdown');
+  if (!btn || !menu) return;
+
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (menu.hidden) openSubjectMenu();
+    else closeSubjectMenu();
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!menu.hidden && !e.target.closest('.brand-wrap')) {
+      closeSubjectMenu();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !menu.hidden) closeSubjectMenu();
+  });
+}
+
 function syncSubjectChrome() {
   const subj = getSubject();
   document.documentElement.setAttribute('data-subject', subj.id);
@@ -91,8 +167,8 @@ function syncSubjectChrome() {
   if (brandDot) brandDot.innerHTML = brandIconSvg(subj.id);
   const brandName = document.getElementById('brand-name');
   if (brandName) brandName.textContent = subj.brand;
-  const brandLink = document.getElementById('brand-link');
-  if (brandLink) brandLink.setAttribute('aria-label', `${subj.brand}首页`);
+  const switchBtn = document.getElementById('brand-switch-btn');
+  if (switchBtn) switchBtn.setAttribute('aria-label', `当前科目：${subj.name}，点击切换科目`);
 
   const navDesk = document.getElementById('nav-camp-desk');
   if (navDesk) navDesk.textContent = subj.campNav;
@@ -110,20 +186,28 @@ function syncSubjectChrome() {
   }
 
   searchIndex = buildSearchIndex(subj);
+  renderSubjectDropdown();
   updateStats();
 }
 
 function handleSwitchSubject(id) {
   if (!setSubject(id)) return;
+  closeSubjectMenu();
   syncSubjectChrome();
   const subj = getSubject();
   showToast(`已切换到 ${subj.emoji} ${subj.name}`);
-  renderRoute();
+  const { route, param } = getRoute();
+  const topTabs = ['hub', 'labs', 'quiz', 'toolbox'];
+  if (!topTabs.includes(route) || param) {
+    navigate('hub');
+  } else {
+    renderRoute();
+  }
 }
 
 function handleResetCurrent() {
   const subj = getSubject();
-  if (!confirm(`确定要清空「${subj.name}」的闯关进度、XP、错题站和闪卡记录吗？（其他科目不受影响）`)) return;
+  if (!confirm(`确定要清空「${subj.name}」的闯关进度、XP、错题记录和打卡数据吗？（其他科目不受影响）`)) return;
   resetCurrentSubject();
   try { sessionStorage.removeItem(`shiguang_mock_v3_${subj.id}`); } catch (_) { /* ignore */ }
   showToast(`已重置「${subj.name}」进度！`);
@@ -131,12 +215,12 @@ function handleResetCurrent() {
 }
 
 function handleResetAll() {
-  if (!confirm('确定要清空全部三个科目（Java / 大学物理实验 / 离散数学）的所有学习进度与连胜记录吗？')) return;
+  if (!confirm('确定要清空全部四个科目（Java 程序设计 / Java复习 / 大学物理实验 / 离散数学）的所有学习进度与连胜记录吗？')) return;
   resetAllProgress();
   SUBJECTS.forEach(s => {
     try { sessionStorage.removeItem(`shiguang_mock_v3_${s.id}`); } catch (_) { /* ignore */ }
   });
-  showToast('全部三科进度已清空，重新出发！');
+  showToast('全部四科进度已清空，重新出发！');
   renderRoute();
 }
 
@@ -144,15 +228,6 @@ function handleImportDone() {
   applyTheme();
   syncSubjectChrome();
   renderRoute();
-}
-
-function handleSwitchSubjectAndRoute(id, targetRoute = 'hub') {
-  if (setSubject(id)) {
-    syncSubjectChrome();
-    const subj = getSubject();
-    showToast(`已切换到 ${subj.emoji} ${subj.name}`);
-  }
-  navigate(targetRoute);
 }
 
 function updateStats() {
@@ -166,18 +241,13 @@ function updateStats() {
     badge.textContent = s.mistakes > 99 ? '99+' : String(s.mistakes);
     badge.hidden = s.mistakes === 0;
   }
-  const wbBadge = document.getElementById('tab-wb-badge');
-  if (wbBadge) {
-    const cnt = getWrongbookBadgeCount();
-    wbBadge.textContent = cnt > 99 ? '99+' : String(cnt);
-    wbBadge.hidden = cnt === 0;
-  }
 }
 onSave(updateStats);
 subscribeWb(updateStats);
 
 // -------------------- 路由渲染 --------------------
 function isImmersive(route, param) {
+  if (getSubject().isWrongbook) return false;
   if (route === 'chapters' && param) return true;
   if (route === 'labs' && param) return true;
   if (route === 'templates' && param) return true;
@@ -189,8 +259,8 @@ function isImmersive(route, param) {
 function tabGroup(route) {
   if (route === 'hub' || route === 'chapters') return 'hub';
   if (route === 'labs' || route === 'templates') return 'labs';
+  if (getSubject().isWrongbook && (route === 'cheatsheet' || route === 'playground')) return 'labs';
   if (route === 'quiz') return 'quiz';
-  if (route === 'wrongbook') return 'wrongbook';
   return 'toolbox';
 }
 
@@ -200,8 +270,10 @@ function renderRoute() {
   stopLabTimer();
   stopQuizTimer();
   cleanupWrongbook();
+  closeSubjectMenu();
   SUBJECTS.forEach(s => s.visual?.stopSimAnim?.());
 
+  const subj = getSubject();
   const curHash = location.hash || '#hub';
   const { route, param } = getRoute();
   const immersive = isImmersive(route, param);
@@ -226,7 +298,24 @@ function renderRoute() {
   const main = document.getElementById('main-content');
   main.onclick = null;
 
-  if (route === 'hub' || (route === 'chapters' && !param)) {
+  if (subj.isWrongbook) {
+    if (route === 'toolbox') {
+      renderToolbox(main, {
+        openSearch: openSearchModal,
+        toggleTheme,
+        switchSubject: handleSwitchSubject,
+        resetCurrent: handleResetCurrent,
+        resetAll: handleResetAll,
+        onImportDone: handleImportDone
+      });
+    } else if (route === 'labs' || route === 'templates' || route === 'cheatsheet' || route === 'playground') {
+      renderWbGuidebook(main, { onStatsUpdate: updateStats });
+    } else if (route === 'quiz') {
+      renderWbPractice(main, { onStatsUpdate: updateStats, initialSub: param });
+    } else {
+      renderWbHub(main, { onStatsUpdate: updateStats });
+    }
+  } else if (route === 'hub' || (route === 'chapters' && !param)) {
     renderPath(main);
   } else if (route === 'chapters' && param) {
     renderLesson(main, param);
@@ -240,11 +329,6 @@ function renderRoute() {
     renderTemplateTheater(main, param);
   } else if (route === 'quiz') {
     renderQuiz(main, param);
-  } else if (route === 'wrongbook') {
-    renderWrongbook(main, {
-      switchSubjectAndRoute: handleSwitchSubjectAndRoute,
-      onStatsUpdate: updateStats
-    });
   } else if (route === 'toolbox') {
     renderToolbox(main, {
       openSearch: openSearchModal,
@@ -332,6 +416,7 @@ function initSearch() {
 // -------------------- 启动 --------------------
 function init() {
   applyTheme();
+  initSubjectMenu();
   syncSubjectChrome();
   initSearch();
 

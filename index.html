@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#FFFFFF" id="meta-theme-color" />
-  <title>拾光闯关馆 · Java / 大学物理实验 / 离散数学</title>
-  <meta name="description" content="Duolingo 式三科轻松闯关期末复习馆：支持 Java 程序设计、大学物理实验、离散数学（屈婉玲第2版）自由切换，含一屏一卡片精讲、可视化互动实验室、分类真题库、闪卡与学习进度导入导出。" />
+  <title>拾光闯关馆 · Java / Java复习 / 大学物理实验 / 离散数学</title>
+  <meta name="description" content="Duolingo 式四科轻松闯关期末复习馆：支持 Java 程序设计、Java复习（押题错题33题）、大学物理实验、离散数学（屈婉玲第2版）自由切换，含一屏一卡片精讲、可视化互动实验室、分类真题库、闪卡与学习进度导入导出。" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%2358CC02'/%3E%3Cpath d='M16 26h24v13c0 7-5.4 13-12 13s-12-6-12-13V26z' fill='%23FFFFFF'/%3E%3Cpath d='M40 30h5.5a5 5 0 0 1 0 10H40' fill='none' stroke='%23FFFFFF' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M24 20c0-3 3-3 3-6M32 20c0-3 3-3 3-6' fill='none' stroke='%23FFC800' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -19,23 +19,28 @@
   <!-- Top Bar (hidden automatically in fullscreen immersive lessons) -->
   <header class="topbar" id="topbar">
     <div class="topbar-inner">
-      <a href="#hub" class="brand" id="brand-link" aria-label="拾光闯关馆首页">
-        <span class="brand-dot" id="brand-dot" aria-hidden="true">
-          <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
-            <rect width="36" height="36" rx="11" fill="#58CC02" />
-            <path d="M9 15h14v7c0 4-3.1 7-7 7s-7-3-7-7v-7z" fill="#FFFFFF" />
-            <path d="M23 17.2h2.8a2.6 2.6 0 0 1 0 5.2H23" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" />
-            <path d="M13.5 11.5c0-1.6 1.6-1.8 1.6-3.4M18 11.5c0-1.6 1.6-1.8 1.6-3.4" stroke="#FFC800" stroke-width="2.2" stroke-linecap="round" />
-          </svg>
-        </span>
-        <span class="brand-name" id="brand-name">Java 拾光</span>
-      </a>
+      <div class="brand-wrap">
+        <button type="button" class="brand brand-switch" id="brand-switch-btn" aria-haspopup="menu" aria-expanded="false" aria-label="切换复习科目">
+          <span class="brand-dot" id="brand-dot" aria-hidden="true">
+            <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
+              <rect width="36" height="36" rx="11" fill="#58CC02" />
+              <path d="M9 15h14v7c0 4-3.1 7-7 7s-7-3-7-7v-7z" fill="#FFFFFF" />
+              <path d="M23 17.2h2.8a2.6 2.6 0 0 1 0 5.2H23" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" />
+              <path d="M13.5 11.5c0-1.6 1.6-1.8 1.6-3.4M18 11.5c0-1.6 1.6-1.8 1.6-3.4" stroke="#FFC800" stroke-width="2.2" stroke-linecap="round" />
+            </svg>
+          </span>
+          <span class="brand-name" id="brand-name">Java 拾光</span>
+          <span class="brand-caret" aria-hidden="true">▾</span>
+        </button>
+
+        <!-- Quick 4-Subject Popover Menu -->
+        <div class="subj-dropdown" id="subj-dropdown" role="menu" aria-label="切换科目" hidden></div>
+      </div>
 
       <nav class="desk-nav" aria-label="主导航">
         <a href="#hub" class="dn-item" data-tab-group="hub">🗺️ 闯关</a>
         <a href="#labs" class="dn-item" data-tab-group="labs" id="nav-camp-desk">💻 代码营</a>
         <a href="#quiz" class="dn-item" data-tab-group="quiz">🎯 练习场</a>
-        <a href="#wrongbook" class="dn-item" data-tab-group="wrongbook">🦅 押题33</a>
         <a href="#toolbox" class="dn-item" data-tab-group="toolbox">🧪 百宝箱</a>
       </nav>
 
@@ -55,32 +60,25 @@
 
   <main id="main-content" class="main-shell" tabindex="-1"></main>
 
-  <!-- Mobile 5-Tab Bottom Bar (hidden automatically in fullscreen immersive lessons) -->
+  <!-- Mobile 4-Tab Bottom Bar (hidden automatically in fullscreen immersive lessons) -->
   <nav class="tabbar" id="tabbar" aria-label="底部导航">
     <a href="#hub" class="tab-item" data-tab-group="hub">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
       <span>闯关</span>
     </a>
     <a href="#labs" class="tab-item" data-tab-group="labs">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
       <span id="nav-camp-mob">代码</span>
     </a>
     <a href="#quiz" class="tab-item" data-tab-group="quiz" id="tab-quiz">
       <span class="tab-ic-wrap">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>
         <span class="tab-badge" id="tab-quiz-badge" hidden>0</span>
       </span>
       <span>练习</span>
     </a>
-    <a href="#wrongbook" class="tab-item" data-tab-group="wrongbook" id="tab-wrongbook">
-      <span class="tab-ic-wrap">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 8h6M9 12h4"/></svg>
-        <span class="tab-badge" id="tab-wb-badge" hidden>0</span>
-      </span>
-      <span>错题33</span>
-    </a>
     <a href="#toolbox" class="tab-item" data-tab-group="toolbox">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v5.5L5.2 17a3 3 0 0 0 2.6 4.5h8.4A3 3 0 0 0 18.8 17L14 8.5V3"/></svg>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v5.5L5.2 17a3 3 0 0 0 2.6 4.5h8.4A3 3 0 0 0 18.8 17L14 8.5V3"/></svg>
       <span>百宝箱</span>
     </a>
   </nav>
@@ -99,8 +97,8 @@
     </div>
   </div>
 
-  <!-- Wrongbook Full-Screen Duolingo Lesson Overlay -->
-  <div class="wb-overlay" id="wb-lesson-overlay" hidden role="dialog" aria-modal="true" aria-label="码小鹰 Java 错题闯关答题"></div>
+  <!-- Java复习 Full-Screen Duolingo Lesson Overlay -->
+  <div class="wb-overlay" id="wb-lesson-overlay" hidden role="dialog" aria-modal="true" aria-label="Java复习 错题闯关答题"></div>
 
   <!-- Toast -->
   <div class="toast-region" id="toast-region" aria-live="polite"></div>

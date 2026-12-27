@@ -1163,6 +1163,17 @@ body.wb-lock-scroll {
   }
   .wb-sw-actions::-webkit-scrollbar { display: none; }
 
+  .wb-subnav {
+    gap: 4px;
+    padding: 4px;
+  }
+  .wb-subtab {
+    flex: 1 1 0;
+    padding: 8px 6px;
+    font-size: 0.8rem;
+    gap: 4px;
+  }
+
   .wb-step-row.offset-left { transform: translateX(-28px); }
   .wb-step-row.offset-mid-l { transform: translateX(-14px); }
   .wb-step-row.offset-mid-r { transform: translateX(14px); }

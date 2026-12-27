@@ -3,6 +3,7 @@
 // ☕ 小咖（Java） · 🔺 小棱（大学物理实验） · 🦉 小离（离散数学）
 // ============================================================================
 import { getSubjectId } from './core.js';
+import { renderMascotSvg } from './wrongbook/mascot.js';
 
 function javaMascot(mood, size) {
   const eyes = mood === 'celebrate'
@@ -100,12 +101,26 @@ function discreteMascot(mood, size) {
 }
 
 export function mascotSvg(mood = 'happy', size = 76, subjId = getSubjectId()) {
+  if (subjId === 'javaReview') {
+    const mapped = mood === 'celebrate' ? 'celebrate' : mood === 'alert' || mood === 'thinking' ? 'encourage' : 'happy';
+    return renderMascotSvg(mapped, size);
+  }
   if (subjId === 'physics') return physicsMascot(mood, size);
   if (subjId === 'discrete') return discreteMascot(mood, size);
   return javaMascot(mood, size);
 }
 
 export function brandIconSvg(subjId = getSubjectId()) {
+  if (subjId === 'javaReview') {
+    return `<svg viewBox="0 0 36 36" width="32" height="32" fill="none">
+      <rect width="36" height="36" rx="11" fill="#58CC02"/>
+      <circle cx="13" cy="16.5" r="5" fill="#FFFFFF" stroke="#1F2937" stroke-width="1.6"/>
+      <circle cx="23" cy="16.5" r="5" fill="#FFFFFF" stroke="#1F2937" stroke-width="1.6"/>
+      <circle cx="13.5" cy="16.5" r="2.2" fill="#1F2937"/>
+      <circle cx="22.5" cy="16.5" r="2.2" fill="#1F2937"/>
+      <path d="M15.5 22 L18 26 L20.5 22 Z" fill="#FFC800"/>
+    </svg>`;
+  }
   if (subjId === 'physics') {
     return `<svg viewBox="0 0 36 36" width="32" height="32" fill="none">
       <rect width="36" height="36" rx="11" fill="#1CB0F6"/>
