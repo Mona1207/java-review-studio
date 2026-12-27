@@ -81,11 +81,14 @@ export function renderLesson(main, id) {
   save();
 
   const slides = buildSlides(sec, deep);
+  const startTime = Date.now();
   let cur = 0;
   let earnedXp = 0;
   let practiceState = null;
   let recallRevealed = false;
   const pitOpened = new Set();
+
+  const fmtTime = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
   const markRead = () => {
     const s = secState(sec.id);
@@ -103,6 +106,35 @@ export function renderLesson(main, id) {
     }
   };
 
+  const onLessonKey = (e) => {
+    if (!document.getElementById('lesson-shell')) {
+      document.removeEventListener('keydown', onLessonKey);
+      return;
+    }
+    if (document.getElementById('search-modal')?.hidden === false) return;
+    const ov = main.querySelector('#ov-modal');
+    if (e.key === 'Escape') {
+      if (ov && !ov.hidden) { ov.hidden = true; return; }
+      main.querySelector('.im-top [data-back]')?.click();
+      return;
+    }
+    if (ov && !ov.hidden) return;
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.key === 'Enter') {
+      const nextBtn = main.querySelector('[data-next]') || main.querySelector('[data-reveal]');
+      if (nextBtn) { e.preventDefault(); nextBtn.click(); }
+      return;
+    }
+    const n = Number(e.key);
+    if (n >= 1 && n <= 5) {
+      const opt = main.querySelector(`.duo-choice[data-kidx="${n}"]`);
+      if (opt && !opt.disabled) opt.click();
+    }
+  };
+  document.addEventListener('keydown', onLessonKey);
+  window.addEventListener('hashchange', () => document.removeEventListener('keydown', onLessonKey), { once: true });
+
   const renderSlide = () => {
     const sl = slides[cur];
     const pct = Math.round(((cur + 1) / slides.length) * 100);
@@ -119,7 +151,7 @@ export function renderLesson(main, id) {
           <p class="lesson-goal">${escapeHtml(sec.goal)}</p>
           ${deep ? `<div class="mnemonic-pill"><span class="mp-badge">先记口诀</span><p>${escapeHtml(deep.mnemonic)}</p></div>` : ''}
         </div>`;
-      footer = `<button type="button" class="duo-btn duo-green btn-block" data-next>开始学习 ›</button>`;
+      footer = `<button type="button" class="duo-btn duo-accent btn-block" data-next>开始学习 ›</button>`;
     } else if (sl.type === 'explain') {
       stage = `
         <div class="lesson-stack">
@@ -127,11 +159,11 @@ export function renderLesson(main, id) {
           ${speech('thinking', `${subj.mascotName}讲原理`, `<p>${escapeHtml(deep.explain)}</p>`, '', subj.id)}
         </div>`;
       footer = `<button type="button" class="duo-btn duo-ghost" data-prev>上一步</button>
-        <button type="button" class="duo-btn duo-green flex1" data-next>明白了，继续 ›</button>`;
+        <button type="button" class="duo-btn duo-accent flex1" data-next>明白了，继续 ›</button>`;
     } else if (sl.type === 'points') {
       stage = `
         <div class="lesson-stack">
-          <span class="card-tag tag-green">核心考点 · ${sl.from}${sl.items.length > 1 ? `–${sl.from + sl.items.length - 1}` : ''} / ${sl.total}</span>
+          <span class="card-tag tag-accent">核心考点 · ${sl.from}${sl.items.length > 1 ? `–${sl.from + sl.items.length - 1}` : ''} / ${sl.total}</span>
           ${sl.items.map(p => `
             <div class="bite-card">
               <div class="bite-tags">${p.tags.map(tagHtml).join('')}</div>
@@ -139,7 +171,7 @@ export function renderLesson(main, id) {
             </div>`).join('')}
         </div>`;
       footer = `<button type="button" class="duo-btn duo-ghost" data-prev>上一步</button>
-        <button type="button" class="duo-btn duo-green flex1" data-next>继续 ›</button>`;
+        <button type="button" class="duo-btn duo-accent flex1" data-next>继续 ›</button>`;
     } else if (sl.type === 'diagram') {
       stage = `
         <div class="lesson-stack">
@@ -149,7 +181,7 @@ export function renderLesson(main, id) {
           <p class="slide-hint">把抽象关系画成图，考场脑中直接浮现结构！</p>
         </div>`;
       footer = `<button type="button" class="duo-btn duo-ghost" data-prev>上一步</button>
-        <button type="button" class="duo-btn duo-green flex1" data-next>看懂图示，继续 ›</button>`;
+        <button type="button" class="duo-btn duo-accent flex1" data-next>看懂图示，继续 ›</button>`;
     } else if (sl.type === 'table') {
       stage = `
         <div class="lesson-stack">
@@ -158,7 +190,7 @@ export function renderLesson(main, id) {
           ${renderSmartTable(sec.table, { matrix: !!sec.tableMatrix })}
         </div>`;
       footer = `<button type="button" class="duo-btn duo-ghost" data-prev>上一步</button>
-        <button type="button" class="duo-btn duo-green flex1" data-next>记住了，继续 ›</button>`;
+        <button type="button" class="duo-btn duo-accent flex1" data-next>记住了，继续 ›</button>`;
     } else if (sl.type === 'code') {
       stage = `
         <div class="lesson-stack">
@@ -173,7 +205,7 @@ export function renderLesson(main, id) {
           <p class="slide-hint">看懂关键推导行即可，不用机械死背。</p>
         </div>`;
       footer = `<button type="button" class="duo-btn duo-ghost" data-prev>上一步</button>
-        <button type="button" class="duo-btn duo-green flex1" data-next>看懂了，继续 ›</button>`;
+        <button type="button" class="duo-btn duo-accent flex1" data-next>看懂了，继续 ›</button>`;
     } else if (sl.type === 'pitfalls') {
       stage = `
         <div class="lesson-stack">
@@ -181,7 +213,7 @@ export function renderLesson(main, id) {
           ${speech('alert', `${subj.mascotName}提醒`, '<p>下面都是期末最容易扣分的坑，点卡片看看错在哪！</p>', 'compact', subj.id)}
           ${sl.items.map((p, i) => {
             const open = pitOpened.has(i);
-            return `<button type="button" class="pit-card ${open ? 'open' : ''}" data-pit="${i}">
+            return `<button type="button" class="pit-card ${open ? 'open' : ''}" data-pit="${i}" aria-expanded="${open}">
               <div class="pc-bad"><span class="pc-x">✗ 踩坑</span><code>${escapeHtml(p.bad)}</code></div>
               ${open
                 ? `<div class="pc-good"><span class="pc-ok">✓ 正解</span><code>${escapeHtml(p.good)}</code></div><p class="pc-note">${escapeHtml(p.note)}</p>`
@@ -190,7 +222,7 @@ export function renderLesson(main, id) {
           }).join('')}
         </div>`;
       footer = `<button type="button" class="duo-btn duo-ghost" data-prev>上一步</button>
-        <button type="button" class="duo-btn duo-green flex1" data-next>不会踩坑了 ›</button>`;
+        <button type="button" class="duo-btn duo-accent flex1" data-next>不会踩坑了 ›</button>`;
     } else if (sl.type === 'callout') {
       stage = `
         <div class="lesson-stack">
@@ -198,7 +230,7 @@ export function renderLesson(main, id) {
           ${speech('cool', sec.callout.title, `<p>${sec.callout.text}</p>`, '', subj.id)}
         </div>`;
       footer = `<button type="button" class="duo-btn duo-ghost" data-prev>上一步</button>
-        <button type="button" class="duo-btn duo-green flex1" data-next>进入课后闯关 ›</button>`;
+        <button type="button" class="duo-btn duo-accent flex1" data-next>进入课后闯关 ›</button>`;
     } else if (sl.type === 'practice') {
       markRead();
       const s = secState(sec.id);
@@ -208,17 +240,18 @@ export function renderLesson(main, id) {
       const isTf = pq.options.length === 2;
       stage = `
         <div class="lesson-stack">
-          <span class="card-tag tag-green">课后精选题 · ${sl.pIdx + 1}/${sl.pTotal} ${prevPassed ? '✓' : ''}</span>
+          <span class="card-tag tag-accent">课后精选题 · ${sl.pIdx + 1}/${sl.pTotal} ${prevPassed ? '✓' : ''}</span>
           <h2 class="slide-q">${escapeHtml(pq.q)}</h2>
           ${pq.code ? `<div class="code-card"><pre class="cc-body"><code>${highlightContent(pq.code, subj.highlightKind)}</code></pre></div>` : ''}
-          <div class="duo-choices ${isTf ? 'tf' : ''}">
+          <div class="duo-choices ${isTf ? 'tf' : ''}" role="radiogroup" aria-label="随堂选项">
             ${pq.options.map((o, i) => {
               let cls = '';
               if (practiceState) {
                 if (practiceState.ok && i === pq.answer) cls = 'correct';
                 else if (!practiceState.ok && i === practiceState.chosen) cls = 'wrong';
               } else if (prevPassed && i === pq.answer) cls = 'correct';
-              return `<button type="button" class="duo-choice ${cls}" data-opt="${i}" ${practiceState?.ok ? 'disabled' : ''}>${escapeHtml(o)}</button>`;
+              const pressed = practiceState ? i === practiceState.chosen : (prevPassed && i === pq.answer);
+              return `<button type="button" class="duo-choice ${cls}" data-opt="${i}" data-kidx="${i + 1}" aria-pressed="${pressed}" ${practiceState?.ok ? 'disabled' : ''}>${escapeHtml(o)}</button>`;
             }).join('')}
           </div>
           ${(passed || practiceState?.ok) && pq.explainDiagram ? `
@@ -230,7 +263,7 @@ export function renderLesson(main, id) {
 
       if (practiceState && practiceState.ok) {
         footer = `<div class="feedback-tray ok">
-          <div class="ft-head"><strong>✓ 太棒了！回答正确</strong></div>
+          <div class="ft-head"><strong>✓ 太棒了！回答正确<span class="xp-float-badge">+5 XP</span></strong></div>
           <p>${escapeHtml(pq.explain)}</p>
           <button type="button" class="duo-btn duo-green btn-block" data-next>继续 ›</button>
         </div>`;
@@ -242,7 +275,7 @@ export function renderLesson(main, id) {
         </div>`;
       } else if (passed) {
         footer = `<button type="button" class="duo-btn duo-ghost" data-prev>上一步</button>
-          <button type="button" class="duo-btn duo-green flex1" data-next>已答对，继续 ›</button>`;
+          <button type="button" class="duo-btn duo-accent flex1" data-next>已答对，继续 ›</button>`;
       } else {
         footer = `<button type="button" class="duo-btn duo-ghost" data-prev>上一步</button>
           <span class="foot-tip">选出正确答案继续下一题</span>`;
@@ -266,6 +299,7 @@ export function renderLesson(main, id) {
       const st = secSteps(sec.id);
       const pr = secPracticeProgress(sec.id);
       const mastered = isSecMastered(sec.id);
+      const elapsedSec = Math.max(1, Math.round((Date.now() - startTime) / 1000));
       stage = `
         <div class="lesson-center celebrate-screen">
           <div class="hero-mascot bounce">${mascotSvg(mastered ? 'celebrate' : 'happy', 120, subj.id)}</div>
@@ -274,6 +308,7 @@ export function renderLesson(main, id) {
           <div class="cel-stats">
             <div class="cs-box gold"><b>+${earnedXp || (mastered ? 30 : 5)}</b><span>本关 XP</span></div>
             <div class="cs-box green"><b>${[st.read, st.practice, st.recall].filter(Boolean).length}/3</b><span>读练默达成</span></div>
+            <div class="cs-box blue"><b>${fmtTime(elapsedSec)}</b><span>学习用时</span></div>
           </div>
           <div class="sp-pills big">
             <span class="${st.read ? 'on' : ''}">${st.read ? '✓' : '○'} 读完</span>
@@ -284,21 +319,22 @@ export function renderLesson(main, id) {
       footer = `
         <a class="duo-btn duo-ghost" href="#hub" data-back="#hub">回地图</a>
         ${next
-          ? `<a class="duo-btn duo-green flex1" href="${hashOf('chapters', next.id)}" data-replace>下一关 ${escapeHtml(subj.stoneNum(next))} ›</a>`
-          : `<a class="duo-btn duo-green flex1" href="#labs">去${escapeHtml(subj.campTitle)} ›</a>`}`;
+          ? `<a class="duo-btn duo-accent flex1" href="${hashOf('chapters', next.id)}" data-replace>下一关 ${escapeHtml(subj.stoneNum(next))} ›</a>`
+          : `<a class="duo-btn duo-accent flex1" href="#labs">去${escapeHtml(subj.campTitle)} ›</a>`}`;
     }
 
     main.innerHTML = `
       <div class="immersive view-fade" id="lesson-shell">
         <header class="im-top">
           <a href="#hub" class="icon-circle" data-back="#hub" aria-label="返回闯关地图">✕</a>
-          <div class="im-bar"><i style="width:${pct}%"></i></div>
+          <div class="im-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
           <span class="im-count">${cur + 1}/${slides.length}</span>
           <button type="button" class="mini-pill-btn" data-open-ov>速览</button>
         </header>
         <div class="im-stage">${stage}</div>
+        <div class="kbd-hint-bar" aria-hidden="true"><span><kbd>1</kbd>–<kbd>4</kbd> 选择</span><span><kbd>Enter</kbd> 继续</span><span><kbd>Esc</kbd> 退出</span></div>
         <footer class="im-foot ${sl.type === 'practice' && practiceState ? 'tray' : ''}">${footer}</footer>
-        <div class="ov-backdrop" id="ov-modal" hidden>${quickOverviewHtml(subj, sec, deep)}</div>
+        <div class="ov-backdrop" id="ov-modal" hidden role="dialog" aria-modal="true" aria-label="本节速览">${quickOverviewHtml(subj, sec, deep)}</div>
       </div>`;
     window.scrollTo({ top: 0, behavior: 'instant' });
   };

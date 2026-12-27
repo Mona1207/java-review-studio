@@ -15,7 +15,7 @@ import {
   refillWbHearts,
   toggleWbUnlimitedHearts,
 } from './storage.js';
-import { showToast, copyText, escapeHtml } from '../core.js';
+import { showToast, copyText, escapeHtml, highlightJava } from '../core.js';
 
 export function normalizeAnswer(str) {
   return String(str || '')
@@ -69,6 +69,7 @@ export function startWbLesson({
   let solvedCount = 0;
   let firstTryCorrect = 0;
   const seenFirst = new Set();
+  const sessionWrongIds = new Set();
   const examCorrectIds = [];
   const examWrongIds = [];
   const examDetails = [];
@@ -223,6 +224,7 @@ export function startWbLesson({
       seenFirst.add(entry.qId);
       if (res.ok) firstTryCorrect += 1;
     }
+    if (!res.ok) sessionWrongIds.add(entry.qId);
 
     if (mode === 'exam') {
       if (res.ok) {
@@ -397,13 +399,15 @@ export function startWbLesson({
                   <button type="button" class="duo-btn duo-ghost btn-xs" id="wb-copy-code">复制代码</button>
                 </div>
               </div>
-              ${showFullCode ? `<pre class="wb-code"><code>${escapeHtml(q.fullCode)}</code></pre>` : ''}
+              ${showFullCode ? `<pre class="wb-code"><code>${highlightJava(q.fullCode)}</code></pre>` : ''}
               <p class="wb-muted" style="font-size:0.83rem;margin:6px 0 0;"><strong>踩分点：</strong>${q.rubric.map((r) => escapeHtml(r)).join('；')}</p>
             </div>`
               : ''
           }
         </div>
       </div>
+
+      <div class="kbd-hint-bar" aria-hidden="true"><span><kbd>1</kbd>–<kbd>5</kbd> 选答案</span><span><kbd>Enter</kbd> 检查 / 继续</span><span><kbd>Esc</kbd> 退出</span></div>
 
       <div class="${footerClass}">
         <div class="wb-lesson-foot-inner">
@@ -412,14 +416,14 @@ export function startWbLesson({
               ? `
                 <button type="button" class="duo-btn duo-ghost btn-sm" id="wb-skip">跳过 / 看答案</button>
                 <span class="wb-foot-meta">${escapeHtml(title)} · 剩 ${queue.length} 题</span>
-                <button type="button" class="duo-btn duo-green btn-sm" id="wb-check">检查答案</button>
+                <button type="button" class="duo-btn duo-accent btn-sm" id="wb-check">检查答案</button>
               `
               : `
                 <div class="wb-fb-text">
                   <div class="wb-fb-title">
                     ${
                       draft.isCorrect
-                        ? `✓ 回答正确！${mode !== 'exam' ? `+${15 + (combo >= 3 ? 5 : 0)} XP` : ''}`
+                        ? `✓ 回答正确！${mode !== 'exam' ? `<span class="xp-float-badge">+${15 + (combo >= 3 ? 5 : 0)} XP</span>` : ''}`
                         : `✕ 正确答案：${escapeHtml(q.answerText)}${draft.note ? `（${escapeHtml(draft.note)}）` : ''}`
                     }
                   </div>
@@ -438,12 +442,12 @@ export function startWbLesson({
   }
 
   function renderBody(q, d) {
-    const codeHtml = q.code ? `<pre class="wb-code"><code>${escapeHtml(q.code)}</code></pre>` : '';
+    const codeHtml = q.code ? `<pre class="wb-code"><code>${highlightJava(q.code)}</code></pre>` : '';
 
     if (q.kind === 'single') {
       return `
         ${codeHtml}
-        <div class="wb-choices">
+        <div class="wb-choices" role="radiogroup" aria-label="单选题选项">
           ${q.options.map((o, idx) => {
             let cls = 'wb-choice';
             if (d.checked) {
@@ -453,7 +457,7 @@ export function startWbLesson({
               cls += ' is-sel';
             }
             return `
-              <button type="button" class="${cls}" data-pick="${o.key}" ${d.checked ? 'disabled' : ''}>
+              <button type="button" class="${cls}" data-pick="${o.key}" aria-pressed="${d.picked === o.key}" ${d.checked ? 'disabled' : ''}>
                 <span class="wb-keycap">${idx + 1}</span>
                 <span><strong>${o.key}.</strong> ${escapeHtml(o.text)}</span>
               </button>`;
@@ -468,7 +472,7 @@ export function startWbLesson({
       ];
       return `
         ${codeHtml}
-        <div class="wb-choices">
+        <div class="wb-choices" role="radiogroup" aria-label="判断题选项">
           ${opts.map((o) => {
             let cls = 'wb-choice';
             if (d.checked) {
@@ -478,7 +482,7 @@ export function startWbLesson({
               cls += ' is-sel';
             }
             return `
-              <button type="button" class="${cls}" data-pick="${o.key}" ${d.checked ? 'disabled' : ''}>
+              <button type="button" class="${cls}" data-pick="${o.key}" aria-pressed="${d.picked === o.key}" ${d.checked ? 'disabled' : ''}>
                 <span class="wb-keycap">${o.k}</span>
                 <span>${o.label}</span>
               </button>`;
@@ -693,6 +697,7 @@ export function startWbLesson({
   }
 
   function renderComplete(elapsedSec, accuracy) {
+    const retryIds = [...sessionWrongIds];
     const examReview = mode === 'exam' && examDetails.length
       ? `
       <div class="wb-card" style="max-width:740px;margin:20px auto 0;text-align:left;">
@@ -717,20 +722,36 @@ export function startWbLesson({
     overlayEl.innerHTML = `
       <div class="wb-lesson-scroll">
         <div class="wb-celebrate">
-          <div class="wb-cel-mascot">${renderMascotSvg('celebrate', 102)}</div>
+          <div class="wb-cel-mascot hero-mascot bounce">${renderMascotSvg('celebrate', 108)}</div>
           <h2 class="wb-cel-title">${mode === 'exam' ? '模拟自测交卷完成！' : '关卡圆满通关！'}</h2>
           <p class="wb-muted">${escapeHtml(title)}</p>
-          <div class="wb-cel-stats">
-            <div class="wb-cel-box is-gold"><div class="wb-cel-hd">获得经验</div><div class="wb-cel-val">+${earnedXp} XP</div></div>
-            <div class="wb-cel-box is-green"><div class="wb-cel-hd">首答正确率</div><div class="wb-cel-val">${accuracy}%</div></div>
-            <div class="wb-cel-box is-blue"><div class="wb-cel-hd">用时</div><div class="wb-cel-val">${formatSec(elapsedSec)}</div></div>
+          <div class="cel-stats" style="margin:20px auto 24px;">
+            <div class="cs-box gold"><b>+${earnedXp}</b><span>获得 XP</span></div>
+            <div class="cs-box green"><b>${accuracy}%</b><span>首答正确率</span></div>
+            <div class="cs-box blue"><b>${formatSec(elapsedSec)}</b><span>用时</span></div>
           </div>
-          <button type="button" class="duo-btn duo-green" id="wb-done-btn" style="min-width:220px;">继续前进 →</button>
+          <div class="wb-btn-row wb-center">
+            ${retryIds.length ? `<button type="button" class="duo-btn duo-coral" id="wb-retry-wrong">再来一轮错题（${retryIds.length} 题）</button>` : ''}
+            <button type="button" class="duo-btn duo-accent" id="wb-done-btn" style="min-width:180px;">继续前进 →</button>
+          </div>
         </div>
         ${examReview}
       </div>`;
 
     overlayEl.querySelector('#wb-done-btn').onclick = () => cleanup(true);
+    const retryBtn = overlayEl.querySelector('#wb-retry-wrong');
+    if (retryBtn) {
+      retryBtn.onclick = () => {
+        cleanup(false);
+        startWbLesson({
+          title: `错题再战（${retryIds.length} 题）`,
+          bank,
+          qIds: retryIds,
+          mode: 'mistake',
+          onClose,
+        });
+      };
+    }
   }
 
   overlayEl.hidden = false;

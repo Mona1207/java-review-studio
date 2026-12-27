@@ -1,32 +1,7 @@
 // ============================================================================
-// subjects/index.js — 三科统一注册表（Java 程序设计 / 大学物理实验 / 离散数学）
+// subjects/index.js — 四科统一注册表与按需懒加载引擎
+// 首屏仅加载当前科目数据，切科时按需动态 import，大幅降低首屏体积并消除循环依赖
 // ============================================================================
-import { CHAPTERS as JAVA_CHAPTERS } from './java/data-chapters.js';
-import { DEEP as JAVA_DEEP } from './java/data-deep.js';
-import { EXTRA_PRACTICES as JAVA_EXTRA } from './java/data-practices.js';
-import { ANNOTATED_LABS as JAVA_LABS } from './java/data-labs.js';
-import { CODING_TEMPLATES as JAVA_TPLS } from './java/data-templates.js';
-import { QUIZ_QUESTIONS as JAVA_QUIZ, FLASHCARDS as JAVA_CARDS } from './java/data-quiz.js';
-import { CHEAT_META as JAVA_CHEAT_META, CHEAT_CARDS as JAVA_CHEAT_CARDS } from './java/cheat-data.js';
-import * as JAVA_VISUAL from './java/visual-labs.js';
-
-import { CHAPTERS as PHY_CHAPTERS } from './physics/data-chapters.js';
-import { DEEP as PHY_DEEP } from './physics/data-deep.js';
-import { EXTRA_PRACTICES as PHY_EXTRA } from './physics/data-practices.js';
-import { FORMULA_LABS as PHY_LABS } from './physics/data-labs.js';
-import { ANSWER_TEMPLATES as PHY_TPLS } from './physics/data-templates.js';
-import { QUIZ_QUESTIONS as PHY_QUIZ, FLASHCARDS as PHY_CARDS } from './physics/data-quiz.js';
-import { CHEAT_META as PHY_CHEAT_META, CHEAT_CARDS as PHY_CHEAT_CARDS } from './physics/cheat-data.js';
-import * as PHY_VISUAL from './physics/visual-labs.js';
-
-import { CHAPTERS as DM_CHAPTERS } from './discrete/data-chapters.js';
-import { DEEP as DM_DEEP } from './discrete/data-deep.js';
-import { EXTRA_PRACTICES as DM_EXTRA } from './discrete/data-practices.js';
-import { DISCRETE_LABS as DM_LABS } from './discrete/data-labs.js';
-import { DISCRETE_TEMPLATES as DM_TPLS } from './discrete/data-templates.js';
-import { QUIZ_QUESTIONS as DM_QUIZ, FLASHCARDS as DM_CARDS } from './discrete/data-quiz.js';
-import { CHEAT_META as DM_CHEAT_META, CHEAT_CARDS as DM_CHEAT_CARDS } from './discrete/cheat-data.js';
-import * as DM_VISUAL from './discrete/visual-labs.js';
 
 const flatten = (chs) => chs.flatMap(ch => ch.sections.map(sec => ({ ...sec, chapter: ch })));
 
@@ -45,9 +20,11 @@ export const SUBJECTS = [
   {
     id: 'java',
     name: 'Java 程序设计',
-    brand: 'Java 拾光',
-    pageTitle: 'Java 拾光 · 期末轻松闯关复习馆',
+    shortName: 'Java 全书',
+    brand: 'Java 程序设计',
+    pageTitle: 'Java 程序设计 · 拾光闯关馆',
     emoji: '☕',
+    accentColor: '#58CC02',
     badge: 'Java SE',
     mascotName: '小咖',
     desc: '8 单元 23 关精讲 · 14 篇手绘代码 · 136 道高校期末真题',
@@ -86,27 +63,32 @@ export const SUBJECTS = [
     searchPlaceholder: '搜 Java 考点、代码或真题：Scanner、protected、TreeSet...',
     stoneLabel: (sec) => JAVA_STONE_LABEL[sec.id] || sec.title.replace(/^\d+\.\d+\s*/, '').slice(0, 8),
     stoneNum: (sec) => sec.id,
-    chapters: JAVA_CHAPTERS,
-    allSections: flatten(JAVA_CHAPTERS),
-    deep: JAVA_DEEP,
-    extraPractices: JAVA_EXTRA,
-    labs: JAVA_LABS,
-    templates: JAVA_TPLS,
-    quiz: JAVA_QUIZ,
-    flashcards: JAVA_CARDS,
-    cheat: { meta: JAVA_CHEAT_META, cards: JAVA_CHEAT_CARDS },
-    visual: JAVA_VISUAL
+    totals: { chapters: 8, sections: 23, labs: 14, templates: 5, quiz: 136, flashcards: 32, sims: 8, cheatCards: 6 },
+    defaults: { firstSec: '1.1', firstLab: 'lab-1.1', firstTpl: 'tpl-01' },
+    loaded: false,
+    chapters: [],
+    allSections: [],
+    deep: {},
+    extraPractices: {},
+    labs: [],
+    templates: [],
+    quiz: [],
+    flashcards: [],
+    cheat: { meta: {}, cards: [] },
+    visual: { SIM_LIST: [] }
   },
   {
     id: 'javaReview',
     isWrongbook: true,
     name: 'Java复习',
+    shortName: 'Java复习',
     brand: 'Java复习',
-    pageTitle: 'Java复习 · 山西大学押题错题 33 题闯关馆',
+    pageTitle: 'Java复习 · 拾光闯关馆',
     emoji: '🦅',
+    accentColor: '#00B8A9',
     badge: '押题33题',
     mascotName: '码小鹰',
-    desc: '山西大学三套押题卷 33 道个人错题 + 33 变式 · 多邻国 6 单元闯关与速背红宝书',
+    desc: '山西大学三套押题卷 33 道个人错题 + 33 变式 · 6 单元闯关与速背红宝书',
     unitNoun: '单元',
     sectionNoun: '关',
     campTab: '速背',
@@ -129,6 +111,9 @@ export const SUBJECTS = [
     searchPlaceholder: '搜 33 道押题错题与大题代码：public、多态、readLine、Throwable...',
     stoneLabel: (sec) => sec.title || '',
     stoneNum: (sec) => sec.id || '',
+    totals: { chapters: 6, sections: 33, labs: 0, templates: 0, quiz: 33, flashcards: 0, sims: 0, cheatCards: 0 },
+    defaults: { firstSec: '', firstLab: '', firstTpl: '' },
+    loaded: true,
     chapters: [],
     allSections: [],
     deep: {},
@@ -143,9 +128,11 @@ export const SUBJECTS = [
   {
     id: 'physics',
     name: '大学物理实验',
-    brand: '大物实验拾光',
-    pageTitle: '大物实验拾光 · 12 实验轻松闯关复习馆',
+    shortName: '大物实验',
+    brand: '大学物理实验',
+    pageTitle: '大学物理实验 · 拾光闯关馆',
     emoji: '🔺',
+    accentColor: '#1CB0F6',
     badge: '第2版·12实验',
     mascotName: '小棱',
     desc: '3 大模块 12 必考实验 · 12 台全实验无极仪器 · 258 道真题与思考题',
@@ -184,23 +171,28 @@ export const SUBJECTS = [
     searchPlaceholder: '搜大物实验考点、公式或 258 题：光杠杆、李萨如、牛顿环...',
     stoneLabel: (sec) => sec.shortLabel || sec.title.slice(0, 8),
     stoneNum: (sec) => sec.numStr || sec.id,
-    chapters: PHY_CHAPTERS,
-    allSections: flatten(PHY_CHAPTERS),
-    deep: PHY_DEEP,
-    extraPractices: PHY_EXTRA,
-    labs: PHY_LABS,
-    templates: PHY_TPLS,
-    quiz: PHY_QUIZ,
-    flashcards: PHY_CARDS,
-    cheat: { meta: PHY_CHEAT_META, cards: PHY_CHEAT_CARDS },
-    visual: PHY_VISUAL
+    totals: { chapters: 3, sections: 12, labs: 12, templates: 6, quiz: 258, flashcards: 48, sims: 12, cheatCards: 6 },
+    defaults: { firstSec: 'exp-01', firstLab: 'lab-01', firstTpl: 'tpl-01' },
+    loaded: false,
+    chapters: [],
+    allSections: [],
+    deep: {},
+    extraPractices: {},
+    labs: [],
+    templates: [],
+    quiz: [],
+    flashcards: [],
+    cheat: { meta: {}, cards: [] },
+    visual: { SIM_LIST: [] }
   },
   {
     id: 'discrete',
     name: '离散数学',
-    brand: '离散拾光',
-    pageTitle: '离散拾光 · 屈婉玲第2版轻松闯关馆',
+    shortName: '离散数学',
+    brand: '离散数学',
+    pageTitle: '离散数学 · 拾光闯关馆',
     emoji: '🦉',
+    accentColor: '#5B6EE1',
     badge: '屈婉玲·第2版',
     mascotName: '小离',
     desc: '高教社屈婉玲第2版全 6 篇 19 章 · 8 个互动图形实验 · 100 道课后重点习题',
@@ -239,17 +231,103 @@ export const SUBJECTS = [
     searchPlaceholder: '搜离散考点、例题或真题：主析取范式、哈斯图、哈夫曼、RSA...',
     stoneLabel: (sec) => sec.shortLabel || sec.title.slice(0, 8),
     stoneNum: (sec) => sec.numStr || sec.id,
-    chapters: DM_CHAPTERS,
-    allSections: flatten(DM_CHAPTERS),
-    deep: DM_DEEP,
-    extraPractices: DM_EXTRA,
-    labs: DM_LABS,
-    templates: DM_TPLS,
-    quiz: DM_QUIZ,
-    flashcards: DM_CARDS,
-    cheat: { meta: DM_CHEAT_META, cards: DM_CHEAT_CARDS },
-    visual: DM_VISUAL
+    totals: { chapters: 6, sections: 19, labs: 12, templates: 6, quiz: 100, flashcards: 42, sims: 8, cheatCards: 6 },
+    defaults: { firstSec: 'dm-1', firstLab: 'dlab-01', firstTpl: 'dtpl-01' },
+    loaded: false,
+    chapters: [],
+    allSections: [],
+    deep: {},
+    extraPractices: {},
+    labs: [],
+    templates: [],
+    quiz: [],
+    flashcards: [],
+    cheat: { meta: {}, cards: [] },
+    visual: { SIM_LIST: [] }
   }
 ];
 
 export const SUBJECT_MAP = Object.fromEntries(SUBJECTS.map(s => [s.id, s]));
+
+const pendingLoads = {};
+
+export async function ensureSubjectLoaded(id) {
+  const subj = SUBJECT_MAP[id];
+  if (!subj || subj.loaded || subj.isWrongbook) return subj;
+  if (pendingLoads[id]) return pendingLoads[id];
+
+  pendingLoads[id] = (async () => {
+    if (id === 'java') {
+      const [ch, dp, ex, lb, tp, qz, ct, vs] = await Promise.all([
+        import('./java/data-chapters.js'),
+        import('./java/data-deep.js'),
+        import('./java/data-practices.js'),
+        import('./java/data-labs.js'),
+        import('./java/data-templates.js'),
+        import('./java/data-quiz.js'),
+        import('./java/cheat-data.js'),
+        import('./java/visual-labs.js'),
+      ]);
+      subj.chapters = ch.CHAPTERS;
+      subj.allSections = flatten(ch.CHAPTERS);
+      subj.deep = dp.DEEP;
+      subj.extraPractices = ex.EXTRA_PRACTICES;
+      subj.labs = lb.ANNOTATED_LABS;
+      subj.templates = tp.CODING_TEMPLATES;
+      subj.quiz = qz.QUIZ_QUESTIONS;
+      subj.flashcards = qz.FLASHCARDS;
+      subj.cheat = { meta: ct.CHEAT_META, cards: ct.CHEAT_CARDS };
+      subj.visual = vs;
+    } else if (id === 'physics') {
+      const [ch, dp, ex, lb, tp, qz, ct, vs] = await Promise.all([
+        import('./physics/data-chapters.js'),
+        import('./physics/data-deep.js'),
+        import('./physics/data-practices.js'),
+        import('./physics/data-labs.js'),
+        import('./physics/data-templates.js'),
+        import('./physics/data-quiz.js'),
+        import('./physics/cheat-data.js'),
+        import('./physics/visual-labs.js'),
+      ]);
+      subj.chapters = ch.CHAPTERS;
+      subj.allSections = flatten(ch.CHAPTERS);
+      subj.deep = dp.DEEP;
+      subj.extraPractices = ex.EXTRA_PRACTICES;
+      subj.labs = lb.FORMULA_LABS;
+      subj.templates = tp.ANSWER_TEMPLATES;
+      subj.quiz = qz.QUIZ_QUESTIONS;
+      subj.flashcards = qz.FLASHCARDS;
+      subj.cheat = { meta: ct.CHEAT_META, cards: ct.CHEAT_CARDS };
+      subj.visual = vs;
+    } else if (id === 'discrete') {
+      const [ch, dp, ex, lb, tp, qz, ct, vs] = await Promise.all([
+        import('./discrete/data-chapters.js'),
+        import('./discrete/data-deep.js'),
+        import('./discrete/data-practices.js'),
+        import('./discrete/data-labs.js'),
+        import('./discrete/data-templates.js'),
+        import('./discrete/data-quiz.js'),
+        import('./discrete/cheat-data.js'),
+        import('./discrete/visual-labs.js'),
+      ]);
+      subj.chapters = ch.CHAPTERS;
+      subj.allSections = flatten(ch.CHAPTERS);
+      subj.deep = dp.DEEP;
+      subj.extraPractices = ex.EXTRA_PRACTICES;
+      subj.labs = lb.DISCRETE_LABS;
+      subj.templates = tp.DISCRETE_TEMPLATES;
+      subj.quiz = qz.QUIZ_QUESTIONS;
+      subj.flashcards = qz.FLASHCARDS;
+      subj.cheat = { meta: ct.CHEAT_META, cards: ct.CHEAT_CARDS };
+      subj.visual = vs;
+    }
+    subj.loaded = true;
+    return subj;
+  })();
+
+  try {
+    return await pendingLoads[id];
+  } finally {
+    delete pendingLoads[id];
+  }
+}

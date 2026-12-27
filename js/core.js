@@ -1,15 +1,15 @@
 // ============================================================================
-// core.js — 三科统一状态管理、科目切换、进度导入/导出、高亮器、响应式智能表格与路由
+// core.js — 四科统一状态管理、全站连胜与今日XP口径、进度导入导出、自定义确认弹窗、高亮器与路由
 // ============================================================================
-import { SUBJECTS, SUBJECT_MAP } from './subjects/index.js';
+import { SUBJECTS, SUBJECT_MAP, ensureSubjectLoaded } from './subjects/index.js';
 import {
   getWbSnapshot, restoreWbSnapshot, resetWbAll,
-  getWbStore, getWbBankStats, getWbMistakeIds
+  getWbStore, getWbBankStats, getWbMistakeIds, onWbActivity
 } from './wrongbook/storage.js';
 
-export { SUBJECTS, SUBJECT_MAP };
+export { SUBJECTS, SUBJECT_MAP, ensureSubjectLoaded };
 
-// -------------------- 日期工具 --------------------
+// -------------------- 日期与相对时间工具 --------------------
 export function todayStr() {
   const d = new Date();
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -19,11 +19,30 @@ function yesterdayStr() {
   return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 }
 
-// -------------------- 三科统一持久化状态（自动兼容旧 Java / 大物存储） --------------------
+export function formatRelativeTime(ts) {
+  if (!ts) return '未开始';
+  const diff = Math.max(0, Date.now() - Number(ts));
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return '刚刚';
+  if (min < 60) return `${min} 分钟前`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr} 小时前`;
+  const days = Math.floor(hr / 24);
+  if (days === 1) return '昨天';
+  if (days < 30) return `${days} 天前`;
+  return new Date(ts).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
+}
+
+// -------------------- 四科统一持久化状态（完全兼容旧版与 SG3: 备份） --------------------
 const STORE_KEY = 'shiguang_multi_state_v3';
 const LEGACY_JAVA_KEY = 'java_review_studio_state_v2';
 const LEGACY_JAVA_V1 = 'java_review_studio_state_v1';
 const LEGACY_PHY_KEY = 'physics_lab_review_state_v1';
+const UNITS_OPEN_KEY = 'shiguang_units_open_v1';
+
+function emptyBySubj() {
+  return { java: 0, javaReview: 0, physics: 0, discrete: 0 };
+}
 
 function subjectDefaults(subjId) {
   const subj = SUBJECT_MAP[subjId] || SUBJECTS[0];
@@ -39,9 +58,9 @@ function subjectDefaults(subjId) {
     mistakes: {},
     cards: {},
     daily: { date: todayStr(), learn: 0, qs: 0, cards: 0 },
-    activeSectionId: subj.allSections[0]?.id || '',
-    activeLabId: subj.labs[0]?.id || '',
-    activeTemplateId: subj.templates[0]?.id || '',
+    activeSectionId: subj.defaults?.firstSec || '',
+    activeLabId: subj.defaults?.firstLab || '',
+    activeTemplateId: subj.defaults?.firstTpl || '',
     mockHist: []
   };
 }
@@ -52,6 +71,8 @@ function rootDefaults() {
     activeSubject: 'java',
     theme: 'light',
     streak: { days: 0, lastDate: '' },
+    dailyXp: { date: todayStr(), bySubj: emptyBySubj() },
+    lastStudied: emptyBySubj(),
     subjects: {
       java: subjectDefaults('java'),
       physics: subjectDefaults('physics'),
@@ -83,23 +104,61 @@ function mergeSubject(subjId, raw) {
   };
 }
 
+function normalizeDailyXp(raw) {
+  const t = todayStr();
+  if (!raw || raw.date !== t || !raw.bySubj) {
+    return { date: t, bySubj: emptyBySubj() };
+  }
+  return {
+    date: t,
+    bySubj: {
+      java: Number(raw.bySubj.java) || 0,
+      javaReview: Number(raw.bySubj.javaReview) || 0,
+      physics: Number(raw.bySubj.physics) || 0,
+      discrete: Number(raw.bySubj.discrete) || 0
+    }
+  };
+}
+
+function normalizeLastStudied(raw) {
+  if (!raw || typeof raw !== 'object') return emptyBySubj();
+  return {
+    java: Number(raw.java) || 0,
+    javaReview: Number(raw.javaReview) || 0,
+    physics: Number(raw.physics) || 0,
+    discrete: Number(raw.discrete) || 0
+  };
+}
+
 function loadRoot() {
   const base = rootDefaults();
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) {
       const p = JSON.parse(raw);
-      return {
+      const loaded = {
         version: 3,
         activeSubject: SUBJECT_MAP[p.activeSubject] ? p.activeSubject : 'java',
         theme: p.theme === 'dark' ? 'dark' : 'light',
         streak: { ...base.streak, ...(p.streak || {}) },
+        dailyXp: normalizeDailyXp(p.dailyXp),
+        lastStudied: normalizeLastStudied(p.lastStudied),
         subjects: {
           java: mergeSubject('java', p.subjects?.java),
           physics: mergeSubject('physics', p.subjects?.physics),
           discrete: mergeSubject('discrete', p.subjects?.discrete)
         }
       };
+      // 若旧版 Java复习 已有今日经验但尚未同步进全站今日 XP，则一次性同步
+      const wb = getWbStore();
+      if (wb.todayXp > 0 && loaded.dailyXp.bySubj.javaReview === 0) {
+        loaded.dailyXp.bySubj.javaReview = wb.todayXp;
+        if (loaded.streak.lastDate !== todayStr()) {
+          loaded.streak.days = Math.max(loaded.streak.days || 0, wb.streakDays || 1);
+          loaded.streak.lastDate = todayStr();
+        }
+      }
+      return loaded;
     }
 
     // 首次升级：自动无缝迁移旧版 Java / 大物实验本地记录
@@ -129,6 +188,48 @@ export function save() {
   listeners.forEach(fn => fn());
 }
 
+// 统一全站学习活跃记录（四科共享唯一连胜口径 + 全站今日 XP + 上次学习时间）
+export function recordGlobalActivity(subjId, xpDelta = 0) {
+  touchStreak();
+  const dx = ensureGlobalDailyXp();
+  if (xpDelta > 0 && subjId in dx.bySubj) {
+    dx.bySubj[subjId] += xpDelta;
+  }
+  if (!rootState.lastStudied) rootState.lastStudied = emptyBySubj();
+  if (subjId in rootState.lastStudied) {
+    rootState.lastStudied[subjId] = Date.now();
+  }
+  save();
+}
+
+onWbActivity((xpDelta) => {
+  recordGlobalActivity('javaReview', xpDelta);
+});
+
+// -------------------- 单元展开状态记忆（四科统一持久化） --------------------
+function readUnitsOpenMap() {
+  try {
+    const raw = localStorage.getItem(UNITS_OPEN_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch (_) {
+    return {};
+  }
+}
+export function getExpandedUnits(subjId, defaultIdx = 0) {
+  const map = readUnitsOpenMap();
+  if (Array.isArray(map[subjId])) {
+    return new Set(map[subjId].map(Number).filter(Number.isFinite));
+  }
+  return new Set([defaultIdx]);
+}
+export function saveExpandedUnits(subjId, set) {
+  try {
+    const map = readUnitsOpenMap();
+    map[subjId] = [...set];
+    localStorage.setItem(UNITS_OPEN_KEY, JSON.stringify(map));
+  } catch (_) { /* ignore */ }
+}
+
 // -------------------- 科目访问器 --------------------
 export function getSubjectId() { return rootState.activeSubject; }
 export function getSubject(id = rootState.activeSubject) { return SUBJECT_MAP[id] || SUBJECTS[0]; }
@@ -145,6 +246,9 @@ export function setSubject(id) {
 
 export function resetCurrentSubject() {
   const id = rootState.activeSubject;
+  const dx = ensureGlobalDailyXp();
+  if (id in dx.bySubj) dx.bySubj[id] = 0;
+  if (rootState.lastStudied && id in rootState.lastStudied) rootState.lastStudied[id] = 0;
   if (id === 'javaReview') {
     resetWbAll();
     save();
@@ -157,11 +261,12 @@ export function resetAllProgress() {
   const theme = rootState.theme;
   const activeSubject = rootState.activeSubject;
   Object.assign(rootState, rootDefaults(), { theme, activeSubject });
+  try { localStorage.removeItem(UNITS_OPEN_KEY); } catch (_) { /* ignore */ }
   resetWbAll();
   save();
 }
 
-// -------------------- 学习进度导出 & 导入 --------------------
+// -------------------- 学习进度导出 & 导入（保持 SG3: 完全向后兼容） --------------------
 export function exportProgressObject() {
   return {
     app: 'shiguang-review-hub',
@@ -200,7 +305,6 @@ export function parseProgressBackup(rawText) {
     return { ok: false, error: '格式解析失败：请确认粘贴的是完整的 JSON 或 SG3: 进度口令' };
   }
 
-  // 支持完整封装体或直接 data / 旧版单科存档
   let nextRoot = null;
   let nextWb = null;
   if (parsed && parsed.app === 'shiguang-review-hub' && parsed.data && parsed.data.subjects) {
@@ -210,7 +314,6 @@ export function parseProgressBackup(rawText) {
     nextRoot = parsed;
     if (parsed.wrongbook) nextWb = parsed.wrongbook;
   } else if (parsed && (parsed.sec || parsed.quizAnswers || parsed.xp !== undefined)) {
-    // 兼容旧版单科备份：自动导入到当前科目
     nextRoot = {
       ...rootState,
       subjects: { ...rootState.subjects, [rootState.activeSubject]: parsed }
@@ -223,6 +326,8 @@ export function parseProgressBackup(rawText) {
     activeSubject: SUBJECT_MAP[nextRoot.activeSubject] ? nextRoot.activeSubject : rootState.activeSubject,
     theme: nextRoot.theme === 'dark' ? 'dark' : nextRoot.theme === 'light' ? 'light' : rootState.theme,
     streak: { days: Number(nextRoot.streak?.days) || 0, lastDate: String(nextRoot.streak?.lastDate || '') },
+    dailyXp: normalizeDailyXp(nextRoot.dailyXp),
+    lastStudied: normalizeLastStudied(nextRoot.lastStudied),
     subjects: {
       java: mergeSubject('java', nextRoot.subjects?.java),
       physics: mergeSubject('physics', nextRoot.subjects?.physics),
@@ -234,11 +339,11 @@ export function parseProgressBackup(rawText) {
   const summary = SUBJECTS.filter(s => !s.isWrongbook).map(s => {
     const st = normalized.subjects[s.id];
     const doneQ = Object.keys(st.quizAnswers).length + Object.keys(st.qdone).length;
-    return `${s.emoji} ${s.name}：${st.xp} XP · ${doneQ} 题`;
+    return `${s.name}：${st.xp} XP · ${doneQ} 题`;
   });
   if (nextWb && nextWb.records?.original) {
     const wbOk = Object.values(nextWb.records.original).filter(r => r && r.status === 'correct').length;
-    summary.push(`🦅 Java复习：${nextWb.xp || 0} XP · 已掌握 ${wbOk}/33 题`);
+    summary.push(`Java复习：${nextWb.xp || 0} XP · 已掌握 ${wbOk}/33 题`);
   }
   return { ok: true, data: normalized, summary };
 }
@@ -250,7 +355,7 @@ export function applyProgressBackup(normalized) {
   save();
 }
 
-// -------------------- 每日目标 / 连胜 / XP --------------------
+// -------------------- 每日目标 / 全站连胜 / 全站今日 XP --------------------
 function ensureDaily(id = rootState.activeSubject) {
   const s = getSubjState(id);
   const t = todayStr();
@@ -258,6 +363,24 @@ function ensureDaily(id = rootState.activeSubject) {
   return s.daily;
 }
 export function getDaily(id = rootState.activeSubject) { return ensureDaily(id); }
+
+function ensureGlobalDailyXp() {
+  const t = todayStr();
+  if (!rootState.dailyXp || rootState.dailyXp.date !== t || !rootState.dailyXp.bySubj) {
+    rootState.dailyXp = { date: t, bySubj: emptyBySubj() };
+  }
+  return rootState.dailyXp;
+}
+export function getTodayXpBySubj() {
+  return { ...ensureGlobalDailyXp().bySubj };
+}
+export function getTotalTodayXp() {
+  const by = ensureGlobalDailyXp().bySubj;
+  return Object.values(by).reduce((sum, v) => sum + (Number(v) || 0), 0);
+}
+export function getLastStudied(subjId) {
+  return Number(rootState.lastStudied?.[subjId]) || 0;
+}
 
 function touchStreak() {
   const t = todayStr();
@@ -275,11 +398,17 @@ export function addXp(n, id = rootState.activeSubject) {
   const s = getSubjState(id);
   s.xp = (s.xp || 0) + n;
   touchStreak();
+  const dx = ensureGlobalDailyXp();
+  if (n > 0 && id in dx.bySubj) dx.bySubj[id] += n;
+  if (!rootState.lastStudied) rootState.lastStudied = emptyBySubj();
+  if (id in rootState.lastStudied) rootState.lastStudied[id] = Date.now();
 }
 export function bumpDaily(kind, n = 1, id = rootState.activeSubject) {
   const d = ensureDaily(id);
   d[kind] = (d[kind] || 0) + n;
   touchStreak();
+  if (!rootState.lastStudied) rootState.lastStudied = emptyBySubj();
+  if (id in rootState.lastStudied) rootState.lastStudied[id] = Date.now();
 }
 export function totalGlobalXp() {
   return SUBJECTS.reduce((sum, s) => sum + (overallStats(s.id).xp || 0), 0);
@@ -331,8 +460,9 @@ export function firstUnmastered(subjId = rootState.activeSubject) {
   return secs.find(s => !isSecMastered(s.id, subjId)) || secs[0];
 }
 
-// -------------------- 科目统计 --------------------
+// -------------------- 科目统计（全站统一连胜口径 + 兼容懒加载未载入科目） --------------------
 export function overallStats(subjId = rootState.activeSubject) {
+  const globalStreak = getStreakDays();
   if (subjId === 'javaReview') {
     const wb = getWbStore();
     const orig = getWbBankStats('original');
@@ -345,31 +475,42 @@ export function overallStats(subjId = rootState.activeSubject) {
       qOk: orig.correct, qT: orig.total,
       pct,
       xp: wb.xp || 0,
-      streak: Math.max(getStreakDays(), wb.streakDays || 0),
+      streak: globalStreak,
       mistakes: getWbMistakeIds().length,
       due: 0
     };
   }
   const subj = getSubject(subjId);
   const st = getSubjState(subjId);
-  const secM = subj.allSections.filter(s => isSecMastered(s.id, subjId)).length;
+  const loaded = !!subj.loaded;
+  const secT = loaded ? subj.allSections.length : (subj.totals?.sections || 0);
+  const labT = loaded ? subj.labs.length : (subj.totals?.labs || 0);
+  const tplT = loaded ? subj.templates.length : (subj.totals?.templates || 0);
+  const qT = loaded ? subj.quiz.length : (subj.totals?.quiz || 0);
+
+  const secM = loaded
+    ? subj.allSections.filter(s => isSecMastered(s.id, subjId)).length
+    : Object.values(st.sec).filter(s => s && s.p === 1 && s.r && s.r[0] && s.r[1]).length;
   const labM = st.doneLabs.length;
   const tplM = st.tplDone.length;
-  const total = subj.allSections.length + subj.labs.length + subj.templates.length;
-  const mastered = secM + labM + tplM;
+  const total = secT + labT + tplT;
+  const mastered = Math.min(total, secM + labM + tplM);
   const pct = total ? Math.round((mastered / total) * 100) : 0;
-  const qOk = subj.quiz.filter(q => qStatus(q, subjId) === 'ok').length;
+  const qOk = loaded
+    ? subj.quiz.filter(q => qStatus(q, subjId) === 'ok').length
+    : Object.values(st.qdone).filter(v => v === 1).length;
+
   return {
-    secM, secT: subj.allSections.length,
-    labM, labT: subj.labs.length,
-    tplM, tplT: subj.templates.length,
+    secM, secT,
+    labM, labT,
+    tplM, tplT,
     mastered, total,
-    qOk, qT: subj.quiz.length,
+    qOk, qT,
     pct,
     xp: st.xp || 0,
-    streak: getStreakDays(),
+    streak: globalStreak,
     mistakes: Object.keys(st.mistakes).length,
-    due: dueCards(subjId).length
+    due: loaded ? dueCards(subjId).length : 0
   };
 }
 
@@ -434,7 +575,7 @@ export function rateCard(i, ok, subjId = rootState.activeSubject) {
 }
 export function cardBox(i, subjId = rootState.activeSubject) { return getSubjState(subjId).cards[i]?.box || 0; }
 
-// -------------------- 积木拼词干扰项生成器（三科专用陷阱库） --------------------
+// -------------------- 积木拼词干扰项生成器 --------------------
 const TRAPS_BY_SUBJECT = {
   java: [
     [/\.length\(\)/, '.length'], [/\.length\b(?!\()/, '.length()'], [/\.size\(\)/, '.length'],
@@ -572,7 +713,7 @@ export function highlightContent(text, kind = getSubject().highlightKind) {
   return highlightFormula(text, kind);
 }
 
-// -------------------- 人性化响应式智能表格（彻底杜绝手机端竖排挤断文字！） --------------------
+// -------------------- 响应式智能表格 --------------------
 function stripTags(html) {
   return String(html).replace(/<[^>]+>/g, '').trim();
 }
@@ -595,7 +736,54 @@ export function renderSmartTable(table, opts = {}) {
     </div>`;
 }
 
-// -------------------- Toast / Copy / Tag / Utils --------------------
+// -------------------- 自定义二次确认弹窗（替代浏览器原生 confirm） --------------------
+export function showConfirmModal({
+  title = '确认操作',
+  desc = '',
+  confirmText = '确认',
+  cancelText = '取消',
+  danger = false
+} = {}) {
+  return new Promise((resolve) => {
+    const modal = document.getElementById('confirm-modal');
+    if (!modal) {
+      resolve(window.confirm(desc || title));
+      return;
+    }
+    const prevFocus = document.activeElement;
+    modal.innerHTML = `
+      <div class="confirm-sheet">
+        <h3 class="confirm-title" id="confirm-modal-title">${escapeHtml(title)}</h3>
+        <p class="confirm-desc" id="confirm-modal-desc">${escapeHtml(desc)}</p>
+        <div class="confirm-actions">
+          <button type="button" class="duo-btn duo-ghost btn-sm flex1" data-cm-cancel>${escapeHtml(cancelText)}</button>
+          <button type="button" class="duo-btn ${danger ? 'duo-coral' : 'duo-accent'} btn-sm flex1" data-cm-ok>${escapeHtml(confirmText)}</button>
+        </div>
+      </div>`;
+    modal.hidden = false;
+
+    const finish = (val) => {
+      modal.hidden = true;
+      modal.innerHTML = '';
+      document.removeEventListener('keydown', onKey);
+      if (prevFocus && typeof prevFocus.focus === 'function') prevFocus.focus();
+      resolve(val);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    };
+    modal.querySelector('[data-cm-cancel]').onclick = () => finish(false);
+    modal.querySelector('[data-cm-ok]').onclick = () => finish(true);
+    modal.onclick = (e) => { if (e.target === modal) finish(false); };
+    document.addEventListener('keydown', onKey);
+    setTimeout(() => {
+      const targetBtn = danger ? modal.querySelector('[data-cm-cancel]') : modal.querySelector('[data-cm-ok]');
+      targetBtn?.focus();
+    }, 20);
+  });
+}
+
+// -------------------- Toast（单条合并，不遮挡顶部） / Copy / Tag / Utils --------------------
 let toastTimer = null;
 export function showToast(msg) {
   const region = document.getElementById('toast-region');
@@ -606,7 +794,7 @@ export function showToast(msg) {
   el.className = 'toast';
   el.textContent = msg;
   region.appendChild(el);
-  toastTimer = setTimeout(() => { el.remove(); toastTimer = null; }, 2400);
+  toastTimer = setTimeout(() => { el.remove(); toastTimer = null; }, 2200);
 }
 
 export function copyText(text, label = '已复制到剪贴板') {
@@ -651,6 +839,6 @@ export function ring(pct, size = 84, stroke = 8) {
   const c = 2 * Math.PI * r;
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
     <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--line)" stroke-width="${stroke}"/>
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--green)" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct / 100)}"/>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--accent)" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct / 100)}"/>
   </svg>`;
 }

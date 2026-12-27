@@ -1,9 +1,10 @@
 // ============================================================================
-// view-path.js — 三科通用 Duolingo 风格 S 型闯关学习地图（可收起/展开单元 + 弯曲虚线路径）
+// view-path.js — 统一闯关学习地图（首屏下一步主卡 + 零进度引导 + 4态节点 + 持久化折叠单元）
 // ============================================================================
 import {
   getSubject, overallStats, getDaily,
   chapterProgress, secSteps, secPracticeProgress, isSecMastered, firstUnmastered,
+  getExpandedUnits, saveExpandedUnits,
   escapeHtml, hashOf
 } from './core.js';
 import { mascotSvg, unitIcon } from './mascot.js';
@@ -11,11 +12,11 @@ import { mascotSvg, unitIcon } from './mascot.js';
 const stripNum = t => t.replace(/^\d+\.\d+\s*/, '');
 const WAVE = [0, -50, 42, -38, 44, -24];
 
-const expandedBySubj = {};
 let resizeCleanup = null;
 
 function questsHtml(subj, d) {
   const goal = subj.dailyGoal;
+  const firstSec = firstUnmastered();
   const row = (label, cur, target, href) => {
     const done = cur >= target;
     return `<a class="quest-row ${done ? 'done' : ''}" href="${href}">
@@ -25,7 +26,7 @@ function questsHtml(subj, d) {
     </a>`;
   };
   return `
-    ${row(subj.questLearn, d.learn, goal.learn, '#chapters:' + firstUnmastered().id)}
+    ${row(subj.questLearn, d.learn, goal.learn, firstSec ? '#chapters:' + firstSec.id : '#hub')}
     ${row(subj.questQs, d.qs, goal.qs, '#quiz:bank')}
     ${row(subj.questCards, d.cards, goal.cards, '#quiz:flash')}`;
 }
@@ -69,6 +70,54 @@ function drawTrailLines(container) {
   });
 }
 
+function renderHeroCard(subj, s, cur) {
+  const isFresh = s.mastered === 0 && s.xp === 0;
+  const allDone = s.secT > 0 && s.secM >= s.secT;
+
+  if (allDone) {
+    return `
+      <section class="next-hero-card">
+        <div class="nh-left">
+          <div class="nh-mascot">${mascotSvg('celebrate', 58, subj.id)}</div>
+          <div class="nh-body">
+            <span class="nh-kicker">👑 ${escapeHtml(subj.name)} · 已通关 ${s.secM}/${s.secT} 关</span>
+            <h1 class="nh-title">全部闯关精讲已掌握！</h1>
+            <p class="nh-sub">趁热打铁去练习场刷一套限时模考，检验考场发挥。</p>
+          </div>
+        </div>
+        <a class="duo-btn duo-accent btn-sm nh-cta" href="#quiz">去练习场 →</a>
+      </section>`;
+  }
+
+  if (isFresh) {
+    return `
+      <section class="next-hero-card is-fresh">
+        <div class="nh-left">
+          <div class="nh-mascot">${mascotSvg('happy', 58, subj.id)}</div>
+          <div class="nh-body">
+            <span class="nh-kicker">✨ 欢迎开启「${escapeHtml(subj.name)}」</span>
+            <h1 class="nh-title">从第 1 关开始：${escapeHtml(stripNum(cur.title))}</h1>
+            <p class="nh-sub">从第 1 关开始，约 3 分钟轻松热身 · 读考点 + 随堂练 + 闭卷回想即可点亮关卡。</p>
+          </div>
+        </div>
+        <a class="duo-btn duo-accent btn-sm nh-cta" href="${hashOf('chapters', cur.id)}" data-enter>开始第 1 关 →</a>
+      </section>`;
+  }
+
+  return `
+    <section class="next-hero-card">
+      <div class="nh-left">
+        <div class="nh-mascot">${mascotSvg('happy', 58, subj.id)}</div>
+        <div class="nh-body">
+          <span class="nh-kicker">下一关 · 第 ${escapeHtml(subj.stoneNum(cur))} ${subj.sectionNoun} · 已通关 ${s.secM}/${s.secT}</span>
+          <h1 class="nh-title">${escapeHtml(stripNum(cur.title))}</h1>
+          <p class="nh-sub">${escapeHtml(cur.goal)}</p>
+        </div>
+      </div>
+      <a class="duo-btn duo-accent btn-sm nh-cta" href="${hashOf('chapters', cur.id)}" data-enter>继续闯关 →</a>
+    </section>`;
+}
+
 export function renderPath(main) {
   if (resizeCleanup) { resizeCleanup(); resizeCleanup = null; }
 
@@ -77,10 +126,11 @@ export function renderPath(main) {
   const s = overallStats();
   const d = getDaily();
   const cur = firstUnmastered();
+  if (!cur) return;
   const curUnitIdx = Math.max(0, chapters.findIndex(ch => ch.sections.some(x => x.id === cur.id)));
 
-  if (!expandedBySubj[subj.id]) expandedBySubj[subj.id] = new Set([curUnitIdx]);
-  const expandedUnits = expandedBySubj[subj.id];
+  const expandedUnits = getExpandedUnits(subj.id, curUnitIdx);
+  if (expandedUnits.size === 0) expandedUnits.add(curUnitIdx);
 
   const goal = subj.dailyGoal;
   const doneQuests = [d.learn >= goal.learn, d.qs >= goal.qs, d.cards >= goal.cards].filter(Boolean).length;
@@ -111,21 +161,21 @@ export function renderPath(main) {
             const mastered = isSecMastered(sec.id);
             const isCur = sec.id === cur.id;
             const st = secSteps(sec.id);
-            const partial = !mastered && (st.read || st.practice || st.recall);
+            const partial = !mastered && !isCur && (st.read || st.practice || st.recall);
             const dx = WAVE[si % WAVE.length];
-            const stateCls = mastered ? 'mastered' : isCur ? 'current' : 'open';
+            const stateCls = mastered ? 'mastered' : isCur ? 'current' : partial ? 'partial' : 'open';
             const numTxt = subj.stoneNum(sec);
             return `
               <div class="stone-wrap" data-stone-wrap="${sec.id}">
                 <div class="stone-node" style="--dx:${dx}px">
                   ${isCur ? '<div class="start-pill" aria-hidden="true">开始!</div>' : ''}
-                  <button type="button" class="stone ${stateCls}" data-stone="${sec.id}" aria-expanded="false" aria-label="${escapeHtml(numTxt)} ${escapeHtml(stripNum(sec.title))}">
+                  <button type="button" class="stone ${stateCls}" data-stone="${sec.id}" aria-expanded="false" aria-label="${escapeHtml(numTxt)} ${escapeHtml(stripNum(sec.title))}${mastered ? '（已掌握）' : isCur ? '（当前推荐）' : ''}">
                     ${mastered
-                      ? '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>'
+                      ? '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>'
                       : `<span class="stone-num">${escapeHtml(numTxt)}</span>`}
                   </button>
                   <span class="stone-lbl">${escapeHtml(subj.stoneLabel(sec))}</span>
-                  ${partial ? `<span class="stone-dots"><i class="${st.read ? 'on' : ''}"></i><i class="${st.practice ? 'on' : ''}"></i><i class="${st.recall ? 'on' : ''}"></i></span>` : ''}
+                  ${(!mastered && (st.read || st.practice || st.recall)) ? `<span class="stone-dots" aria-label="读练默进度"><i class="${st.read ? 'on' : ''}"></i><i class="${st.practice ? 'on' : ''}"></i><i class="${st.recall ? 'on' : ''}"></i></span>` : ''}
                 </div>
                 <div class="stone-pop" data-pop="${sec.id}" hidden></div>
               </div>`;
@@ -140,6 +190,8 @@ export function renderPath(main) {
   main.innerHTML = `
   <div class="view-fade path-layout">
     <div class="path-main">
+      ${renderHeroCard(subj, s, cur)}
+
       <div class="path-top-strip">
         <details class="quest-drop">
           <summary>
@@ -153,9 +205,8 @@ export function renderPath(main) {
       </div>
 
       <div class="path-controls">
-        <span class="pc-stat" id="path-expand-stat">${subj.emoji} ${chapters.length} 个${subj.unitNoun} · 已展开 ${expandedUnits.size}/${chapters.length}</span>
+        <span class="pc-stat" id="path-expand-stat">共 ${chapters.length} 个${subj.unitNoun} · 已展开 ${expandedUnits.size}/${chapters.length}</span>
         <div class="pc-actions">
-          <a class="mini-pill-btn" href="#toolbox">换科目</a>
           <button type="button" class="mini-pill-btn" data-expand-all>${allExpanded ? `仅看当前${subj.unitNoun}` : '全部展开'}</button>
         </div>
       </div>
@@ -168,7 +219,7 @@ export function renderPath(main) {
         <div class="sc-head">
           ${mascotSvg(doneQuests === 3 ? 'celebrate' : 'happy', 52, subj.id)}
           <div>
-            <strong>${escapeHtml(subj.name)} · 今日任务</strong>
+            <strong>${escapeHtml(subj.shortName)} · 今日任务</strong>
             <span>${doneQuests} / 3 已完成</span>
           </div>
         </div>
@@ -191,8 +242,9 @@ export function renderPath(main) {
   </div>`;
 
   const syncControlBar = () => {
+    saveExpandedUnits(subj.id, expandedUnits);
     const stat = main.querySelector('#path-expand-stat');
-    if (stat) stat.textContent = `${subj.emoji} ${chapters.length} 个${subj.unitNoun} · 已展开 ${expandedUnits.size}/${chapters.length}`;
+    if (stat) stat.textContent = `共 ${chapters.length} 个${subj.unitNoun} · 已展开 ${expandedUnits.size}/${chapters.length}`;
     const btn = main.querySelector('[data-expand-all]');
     if (btn) btn.textContent = expandedUnits.size === chapters.length ? `仅看当前${subj.unitNoun}` : '全部展开';
   };
@@ -247,7 +299,7 @@ export function renderPath(main) {
         <span class="${st.practice ? 'on' : ''}">${st.practice ? '✓' : '○'} 练 ${pr.done}/${pr.total}</span>
         <span class="${st.recall ? 'on' : ''}">${st.recall ? '✓' : '○'} 默</span>
       </div>
-      <a class="duo-btn duo-green btn-block" href="${hashOf('chapters', sec.id)}" data-enter>${mastered ? '再复习一遍' : '开始闯关 · +30 XP'}</a>`;
+      <a class="duo-btn duo-accent btn-block" href="${hashOf('chapters', sec.id)}" data-enter>${mastered ? '再复习一遍' : '开始闯关 · +30 XP'}</a>`;
     pop.hidden = false;
     scheduleDraw();
   };

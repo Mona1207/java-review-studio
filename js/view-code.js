@@ -66,14 +66,33 @@ export function renderCodeHub(main, sub = 'labs') {
   const labDone = st.doneLabs.length;
   const tplDone = st.tplDone.length;
 
+  const top3Cards = (subj.cheat?.cards || []).slice(0, 3);
+  const top3Html = top3Cards.length ? `
+    <section class="top3-card" aria-label="考前必背 TOP 3">
+      <div class="top3-head">
+        <h3>🏆 必背 TOP 3 · 高频得分红线</h3>
+        <a class="mini-pill-btn" href="#cheatsheet" data-enter>全套急救卡 ›</a>
+      </div>
+      <ul class="top3-list">
+        ${top3Cards.map(([title, , , items]) => `<li><strong>${escapeHtml(title.replace(/^\d+\.\s*/, ''))}：</strong>${items[0]}</li>`).join('')}
+      </ul>
+    </section>` : '';
+
+  let jumpBarHtml = '';
   let bodyHtml = '';
   if (!isTpl) {
     const parts = [];
     labs.forEach(l => { if (!parts.includes(l.part)) parts.push(l.part); });
-    bodyHtml = parts.map(p => {
+    if (parts.length > 1) {
+      jumpBarHtml = `
+        <nav class="camp-jump-bar" aria-label="单元快速跳转">
+          ${parts.map((p, idx) => `<button type="button" class="camp-jump-pill ${idx === 0 ? 'active' : ''}" data-camp-jump="${idx}">${escapeHtml(p)}</button>`).join('')}
+        </nav>`;
+    }
+    bodyHtml = parts.map((p, idx) => {
       const items = labs.filter(l => l.part === p);
       return `
-        <section class="code-group">
+        <section class="code-group" id="camp-part-${idx}">
           <div class="cg-head"><span>${escapeHtml(p)}</span><b>${items.filter(l => st.doneLabs.includes(l.id)).length}/${items.length}</b></div>
           <div class="card-stack">
             ${items.map(l => {
@@ -112,15 +131,23 @@ export function renderCodeHub(main, sub = 'labs') {
 
   main.innerHTML = `
   <div class="view-fade hub-wrap">
-    ${speech('cool', subj.campTitle, `<p>${escapeHtml(isTpl ? subj.campTipTpls : subj.campTipLabs)}</p>`, 'compact', subj.id)}
+    ${top3Html}
 
     <div class="pill-switch" role="tablist">
       <a class="ps-btn ${!isTpl ? 'active' : ''}" href="#labs" data-replace>${escapeHtml(subj.labsLabel)} <b>${labDone}/${labs.length}</b></a>
       <a class="ps-btn ${isTpl ? 'active' : ''}" href="#templates" data-replace>${escapeHtml(subj.tplsLabel)} <b>${tplDone}/${templates.length}</b></a>
     </div>
 
+    ${jumpBarHtml}
     ${bodyHtml}
   </div>`;
+
+  main.querySelectorAll('[data-camp-jump]').forEach(btn => {
+    btn.onclick = () => {
+      main.querySelectorAll('[data-camp-jump]').forEach(x => x.classList.toggle('active', x === btn));
+      document.getElementById(`camp-part-${btn.dataset.campJump}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+  });
 }
 
 // ============================================================================

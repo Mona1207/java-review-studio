@@ -7,8 +7,8 @@ export const PATH_UNITS = [
     unitNum: 1,
     title: 'Unit 1 · 基础语法与 String',
     subtitle: '值传递、String 判等、字典序排序与局部变量规则',
-    color: '#58CC02',
-    shadow: '#58A700',
+    color: '#00B8A9',
+    shadow: '#008F83',
     lessons: [
       { id: 'u1-l1', title: '值传递与 String 判等', icon: '★', bank: 'original', qIds: ['q01', 'q02', 'q03'], offset: 'offset-center' },
       { id: 'u1-l2', title: '基本类型与局部变量', icon: '⚡', bank: 'original', qIds: ['q04', 'q05'], offset: 'offset-mid-l' },
@@ -64,8 +64,8 @@ export const PATH_UNITS = [
     unitNum: 5,
     title: 'Unit 5 · 集合、多线程与 Swing',
     subtitle: 'HashMap/Hashtable、Runnable 两大坑与默认布局监听',
-    color: '#00B4A2',
-    shadow: '#008F81',
+    color: '#58CC02',
+    shadow: '#46A302',
     lessons: [
       { id: 'u5-l1', title: 'Swing 布局监听与集合', icon: '🎛', bank: 'original', qIds: ['q23', 'q24', 'q25'], offset: 'offset-mid-r' },
       { id: 'u5-l2', title: '多线程与 Runnable 改错', icon: '⚙', bank: 'original', qIds: ['q26', 'q27', 'q28'], offset: 'offset-right' },

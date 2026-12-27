@@ -4,12 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#FFFFFF" id="meta-theme-color" />
-  <title>拾光闯关馆 · Java / Java复习 / 大学物理实验 / 离散数学</title>
-  <meta name="description" content="Duolingo 式四科轻松闯关期末复习馆：支持 Java 程序设计、Java复习（押题错题33题）、大学物理实验、离散数学（屈婉玲第2版）自由切换，含一屏一卡片精讲、可视化互动实验室、分类真题库、闪卡与学习进度导入导出。" />
+  <title>Java 程序设计 · 拾光闯关馆</title>
+  <meta name="description" content="拾光闯关馆 · 多邻国式四科期末复习平台：支持 Java 程序设计、Java复习（押题错题33题）、大学物理实验、离散数学自由切换，含一屏一卡片精讲、互动实验室、分类真题库、闪卡与学习进度导入导出。" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%2358CC02'/%3E%3Cpath d='M16 26h24v13c0 7-5.4 13-12 13s-12-6-12-13V26z' fill='%23FFFFFF'/%3E%3Cpath d='M40 30h5.5a5 5 0 0 1 0 10H40' fill='none' stroke='%23FFFFFF' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M24 20c0-3 3-3 3-6M32 20c0-3 3-3 3-6' fill='none' stroke='%23FFC800' stroke-width='3.5' stroke-linecap='round'/%3E%3C/svg%3E" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700;900&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./css/duo.css" />
   <link rel="stylesheet" href="./css/wrongbook.css" />
 </head>
@@ -23,13 +20,14 @@
         <button type="button" class="brand brand-switch" id="brand-switch-btn" aria-haspopup="menu" aria-expanded="false" aria-label="切换复习科目">
           <span class="brand-dot" id="brand-dot" aria-hidden="true">
             <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
-              <rect width="36" height="36" rx="11" fill="#58CC02" />
+              <rect width="36" height="36" rx="10" fill="#58CC02" />
               <path d="M9 15h14v7c0 4-3.1 7-7 7s-7-3-7-7v-7z" fill="#FFFFFF" />
               <path d="M23 17.2h2.8a2.6 2.6 0 0 1 0 5.2H23" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" />
               <path d="M13.5 11.5c0-1.6 1.6-1.8 1.6-3.4M18 11.5c0-1.6 1.6-1.8 1.6-3.4" stroke="#FFC800" stroke-width="2.2" stroke-linecap="round" />
             </svg>
           </span>
-          <span class="brand-name" id="brand-name">Java 拾光</span>
+          <span class="brand-name brand-name-full" id="brand-name-full">Java 程序设计</span>
+          <span class="brand-name brand-name-short" id="brand-name-short">Java 全书</span>
           <span class="brand-caret" aria-hidden="true">▾</span>
         </button>
 
@@ -45,8 +43,15 @@
       </nav>
 
       <div class="top-stats">
-        <span class="stat-pill flame" title="连续学习天数">🔥 <b id="stat-streak">0</b></span>
-        <span class="stat-pill xp" title="当前科目经验值">⭐ <b id="stat-xp">0</b></span>
+        <span class="stat-pill flame" title="全站连续学习天数" aria-label="全站连续学习天数">🔥 <b id="stat-streak">0</b></span>
+        <button type="button" class="stat-pill xp" id="xp-pop-btn" aria-haspopup="dialog" aria-expanded="false" title="全站今日 XP（点击查看各科分布）">⭐ <b id="stat-xp">0</b></button>
+        <button type="button" class="stat-combo" id="stat-combo-btn" aria-haspopup="dialog" aria-expanded="false" aria-label="全站连胜与今日经验，点击查看各科分布">
+          <span class="sc-flame">🔥<b id="stat-streak-m">0</b></span>
+          <span class="sc-sep" aria-hidden="true">·</span>
+          <span class="sc-xp">⭐<b id="stat-xp-m">0</b></span>
+        </button>
+        <div class="xp-popover" id="xp-popover" role="dialog" aria-label="今日经验与各科分布" hidden></div>
+
         <button type="button" class="icon-circle" id="open-search-btn" title="搜索考点 (/)" aria-label="搜索考点">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         </button>
@@ -96,6 +101,9 @@
       <div class="search-results" id="global-search-results"></div>
     </div>
   </div>
+
+  <!-- Custom Confirm Modal (replaces native browser confirm) -->
+  <div class="ov-backdrop confirm-backdrop" id="confirm-modal" hidden role="alertdialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-desc"></div>
 
   <!-- Java复习 Full-Screen Duolingo Lesson Overlay -->
   <div class="wb-overlay" id="wb-lesson-overlay" hidden role="dialog" aria-modal="true" aria-label="Java复习 错题闯关答题"></div>

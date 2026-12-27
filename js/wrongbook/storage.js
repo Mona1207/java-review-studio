@@ -75,6 +75,7 @@ function load() {
 
 let store = load();
 const listeners = new Set();
+const activityListeners = new Set();
 
 function save() {
   try {
@@ -85,9 +86,18 @@ function save() {
   for (const fn of listeners) fn(store);
 }
 
+function emitActivity(xpDelta = 0) {
+  for (const fn of activityListeners) fn(xpDelta);
+}
+
 export function subscribeWb(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
+}
+
+export function onWbActivity(fn) {
+  activityListeners.add(fn);
+  return () => activityListeners.delete(fn);
 }
 
 export function getWbStore() {
@@ -128,6 +138,7 @@ export function recordWbResult(bank, qId, isCorrect, xpDelta = 0) {
     store.hearts -= 1;
   }
   save();
+  emitActivity(xpDelta);
 }
 
 export function completeWbLesson(lessonId, bonusXp = 20) {
@@ -138,6 +149,7 @@ export function completeWbLesson(lessonId, bonusXp = 20) {
   store.todayXp += bonusXp;
   store.lastStudyDate = todayKey();
   save();
+  emitActivity(bonusXp);
 }
 
 export function refillWbHearts() {
@@ -185,7 +197,9 @@ export function saveWbExamRecord(entry) {
   }
   store.xp += entry.xpEarned || 0;
   store.todayXp += entry.xpEarned || 0;
+  store.lastStudyDate = todayKey();
   save();
+  emitActivity(entry.xpEarned || 0);
 }
 
 export function getWbBankStats(bank = 'original') {

@@ -1,12 +1,14 @@
 // ============================================================================
-// app.js — 四科统一路由、全屏专注模式、科目切换菜单、全局搜索与进度恢复联动
+// app.js — 四科统一路由、懒加载引擎、无障碍科目下拉、今日XP分布浮层与全局搜索
 // ============================================================================
 import {
   SUBJECTS, rootState, save, onSave, getSubject, getSubjectId, setSubject,
-  resetCurrentSubject, resetAllProgress, overallStats,
+  ensureSubjectLoaded, resetCurrentSubject, resetAllProgress, overallStats,
+  getStreakDays, getTodayXpBySubj, getTotalTodayXp, totalGlobalXp,
+  getLastStudied, formatRelativeTime, showConfirmModal,
   getRoute, navigate, replaceTo, nav, goUp, showToast, escapeHtml
 } from './core.js';
-import { brandIconSvg } from './mascot.js';
+import { subjectIconSvg } from './mascot.js';
 import { renderPath } from './view-path.js';
 import { renderLesson } from './view-lesson.js';
 import { renderCodeHub, renderLabTheater, renderTemplateTheater, stopLabTimer } from './view-code.js';
@@ -21,6 +23,7 @@ import { subscribeWb } from './wrongbook/storage.js';
 let pendingEnter = false;
 let openSearchModal = () => {};
 let searchIndex = [];
+let renderSeq = 0;
 
 // -------------------- 主题与科目外壳同步 --------------------
 function applyTheme() {
@@ -41,6 +44,7 @@ function buildSearchIndex(subj) {
   if (subj.isWrongbook) {
     return buildWbSearchItems(updateStats);
   }
+  if (!subj.loaded) return [];
   const items = [];
   subj.allSections.forEach(s => {
     const d = subj.deep[s.id];
@@ -88,22 +92,30 @@ function buildSearchIndex(subj) {
   return items;
 }
 
-// -------------------- 顶部四科下拉切换菜单 --------------------
+// -------------------- 顶部四科下拉切换菜单（SVG 图标 + 进度条 + 上次学习时间 + 键盘方向键） --------------------
 function renderSubjectDropdown() {
   const menu = document.getElementById('subj-dropdown');
   if (!menu) return;
   const curId = getSubjectId();
   menu.innerHTML = `
-    <div class="subj-dd-head">📚 切换复习科目（共 ${SUBJECTS.length} 科）</div>
+    <div class="subj-dd-head">
+      <span>切换复习科目（共 ${SUBJECTS.length} 科）</span>
+      <span>↑↓ 键选择</span>
+    </div>
     ${SUBJECTS.map(item => {
       const active = item.id === curId;
       const st = overallStats(item.id);
+      const rel = formatRelativeTime(getLastStudied(item.id));
       return `
         <button type="button" class="subj-dd-item ${active ? 'active' : ''}" role="menuitemradio" aria-checked="${active}" data-dd-subj="${item.id}">
-          <span class="subj-dd-emo" aria-hidden="true">${item.emoji}</span>
+          <span class="subj-dd-emo" aria-hidden="true">${subjectIconSvg(item.id, 34)}</span>
           <span class="subj-dd-main">
             <strong>${escapeHtml(item.name)} <span class="subj-dd-badge">${escapeHtml(item.badge)}</span></strong>
-            <small>${st.pct}% 已掌握 · ⭐ ${st.xp} XP</small>
+            <span class="subj-dd-meta">
+              <span class="subj-dd-prog" aria-hidden="true"><i style="width:${st.pct}%"></i></span>
+              <span>${st.pct}%</span>
+              <span class="subj-dd-time">${escapeHtml(rel)}</span>
+            </span>
           </span>
           <span class="subj-dd-check" aria-hidden="true">${active ? '✓' : ''}</span>
         </button>`;
@@ -119,21 +131,28 @@ function renderSubjectDropdown() {
   });
 }
 
-function openSubjectMenu() {
+function openSubjectMenu(focusSelected = false) {
   const btn = document.getElementById('brand-switch-btn');
   const menu = document.getElementById('subj-dropdown');
   if (!btn || !menu) return;
+  closeXpPopover();
   renderSubjectDropdown();
   menu.hidden = false;
   btn.setAttribute('aria-expanded', 'true');
+  if (focusSelected) {
+    const target = menu.querySelector('.subj-dd-item.active') || menu.querySelector('.subj-dd-item');
+    target?.focus();
+  }
 }
 
-function closeSubjectMenu() {
+function closeSubjectMenu(restoreFocus = false) {
   const btn = document.getElementById('brand-switch-btn');
   const menu = document.getElementById('subj-dropdown');
   if (!btn || !menu) return;
+  const wasOpen = !menu.hidden;
   menu.hidden = true;
   btn.setAttribute('aria-expanded', 'false');
+  if (restoreFocus && wasOpen) btn.focus();
 }
 
 function initSubjectMenu() {
@@ -143,30 +162,133 @@ function initSubjectMenu() {
 
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
-    if (menu.hidden) openSubjectMenu();
-    else closeSubjectMenu();
+    if (menu.hidden) openSubjectMenu(false);
+    else closeSubjectMenu(false);
+  });
+
+  btn.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      openSubjectMenu(true);
+    }
+  });
+
+  menu.addEventListener('keydown', (e) => {
+    const items = [...menu.querySelectorAll('.subj-dd-item')];
+    if (!items.length) return;
+    const idx = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      items[(idx + 1 + items.length) % items.length].focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      items[(idx - 1 + items.length) % items.length].focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      items[0].focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      items[items.length - 1].focus();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closeSubjectMenu(true);
+    }
   });
 
   document.addEventListener('click', (e) => {
     if (!menu.hidden && !e.target.closest('.brand-wrap')) {
-      closeSubjectMenu();
+      closeSubjectMenu(false);
     }
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !menu.hidden) closeSubjectMenu();
+    if (e.key === 'Escape' && !menu.hidden) closeSubjectMenu(true);
   });
 }
 
+// -------------------- 顶部今日 XP 与全站连胜分布浮层 --------------------
+function renderXpPopover() {
+  const pop = document.getElementById('xp-popover');
+  if (!pop) return;
+  const todayBy = getTodayXpBySubj();
+  const todayTotal = getTotalTodayXp();
+  const allTotal = totalGlobalXp();
+  const streak = getStreakDays();
+  pop.innerHTML = `
+    <div class="xp-pop-head">
+      <strong>今日全站学习统计</strong>
+      <span>⭐ +${todayTotal} XP</span>
+    </div>
+    <div class="xp-pop-rows">
+      ${SUBJECTS.map(item => {
+        const st = overallStats(item.id);
+        const tXp = todayBy[item.id] || 0;
+        return `
+          <div class="xp-pop-row">
+            <span class="xp-pop-row-left">
+              ${subjectIconSvg(item.id, 20)}
+              <span>${escapeHtml(item.shortName)}</span>
+            </span>
+            <span class="xp-pop-row-vals">
+              <b class="xp-pop-today">今日 +${tXp}</b>
+              <span class="xp-pop-total">总 ${st.xp}</span>
+            </span>
+          </div>`;
+      }).join('')}
+    </div>
+    <div class="xp-pop-foot">
+      <span>🔥 全站连胜 ${streak} 天</span>
+      <span>四科累计 ${allTotal} XP</span>
+    </div>`;
+}
+
+function toggleXpPopover() {
+  const pop = document.getElementById('xp-popover');
+  const bDesk = document.getElementById('xp-pop-btn');
+  const bMob = document.getElementById('stat-combo-btn');
+  if (!pop) return;
+  const willOpen = pop.hidden;
+  closeSubjectMenu(false);
+  if (willOpen) renderXpPopover();
+  pop.hidden = !willOpen;
+  bDesk?.setAttribute('aria-expanded', String(willOpen));
+  bMob?.setAttribute('aria-expanded', String(willOpen));
+}
+
+function closeXpPopover() {
+  const pop = document.getElementById('xp-popover');
+  if (!pop || pop.hidden) return;
+  pop.hidden = true;
+  document.getElementById('xp-pop-btn')?.setAttribute('aria-expanded', 'false');
+  document.getElementById('stat-combo-btn')?.setAttribute('aria-expanded', 'false');
+}
+
+function initXpPopover() {
+  const bDesk = document.getElementById('xp-pop-btn');
+  const bMob = document.getElementById('stat-combo-btn');
+  const handler = (e) => { e.stopPropagation(); toggleXpPopover(); };
+  bDesk?.addEventListener('click', handler);
+  bMob?.addEventListener('click', handler);
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.top-stats')) closeXpPopover();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeXpPopover();
+  });
+}
+
+// -------------------- 外壳同步 --------------------
 function syncSubjectChrome() {
   const subj = getSubject();
   document.documentElement.setAttribute('data-subject', subj.id);
   document.title = subj.pageTitle;
 
   const brandDot = document.getElementById('brand-dot');
-  if (brandDot) brandDot.innerHTML = brandIconSvg(subj.id);
-  const brandName = document.getElementById('brand-name');
-  if (brandName) brandName.textContent = subj.brand;
+  if (brandDot) brandDot.innerHTML = subjectIconSvg(subj.id, 32);
+  const brandFull = document.getElementById('brand-name-full');
+  if (brandFull) brandFull.textContent = subj.brand;
+  const brandShort = document.getElementById('brand-name-short');
+  if (brandShort) brandShort.textContent = subj.shortName;
   const switchBtn = document.getElementById('brand-switch-btn');
   if (switchBtn) switchBtn.setAttribute('aria-label', `当前科目：${subj.name}，点击切换科目`);
 
@@ -190,62 +312,89 @@ function syncSubjectChrome() {
   updateStats();
 }
 
-function handleSwitchSubject(id) {
+async function handleSwitchSubject(id) {
   if (!setSubject(id)) return;
-  closeSubjectMenu();
+  closeSubjectMenu(false);
+  closeXpPopover();
   syncSubjectChrome();
   const subj = getSubject();
-  showToast(`已切换到 ${subj.emoji} ${subj.name}`);
+  showToast(`已切换到「${subj.name}」`);
   const { route, param } = getRoute();
   const topTabs = ['hub', 'labs', 'quiz', 'toolbox'];
   if (!topTabs.includes(route) || param) {
     navigate('hub');
   } else {
-    renderRoute();
+    await renderRoute();
   }
 }
 
-function handleResetCurrent() {
+async function handleResetCurrent() {
   const subj = getSubject();
-  if (!confirm(`确定要清空「${subj.name}」的闯关进度、XP、错题记录和打卡数据吗？（其他科目不受影响）`)) return;
+  const ok = await showConfirmModal({
+    title: `重置「${subj.name}」进度？`,
+    desc: '将清空本学科的闯关记录、XP、错题集与打卡数据，其他三个科目不受影响，此操作不可撤销。',
+    confirmText: '确认重置本课',
+    cancelText: '再想想',
+    danger: true
+  });
+  if (!ok) return;
   resetCurrentSubject();
   try { sessionStorage.removeItem(`shiguang_mock_v3_${subj.id}`); } catch (_) { /* ignore */ }
-  showToast(`已重置「${subj.name}」进度！`);
-  renderRoute();
+  showToast(`已重置「${subj.name}」进度`);
+  await renderRoute();
 }
 
-function handleResetAll() {
-  if (!confirm('确定要清空全部四个科目（Java 程序设计 / Java复习 / 大学物理实验 / 离散数学）的所有学习进度与连胜记录吗？')) return;
+async function handleResetAll() {
+  const ok = await showConfirmModal({
+    title: '清空全部四科学习进度？',
+    desc: '将清空 Java 程序设计、Java复习、大学物理实验与离散数学的全部学习进度与全站连胜记录。建议先在上方导出备份后再操作。',
+    confirmText: '确认全部清空',
+    cancelText: '取消',
+    danger: true
+  });
+  if (!ok) return;
   resetAllProgress();
   SUBJECTS.forEach(s => {
     try { sessionStorage.removeItem(`shiguang_mock_v3_${s.id}`); } catch (_) { /* ignore */ }
   });
   showToast('全部四科进度已清空，重新出发！');
-  renderRoute();
+  await renderRoute();
 }
 
-function handleImportDone() {
+async function handleImportDone() {
   applyTheme();
   syncSubjectChrome();
-  renderRoute();
+  await renderRoute();
 }
 
 function updateStats() {
   const s = overallStats();
+  const globalStreak = getStreakDays();
+  const todayXp = getTotalTodayXp();
+
   const streakEl = document.getElementById('stat-streak');
-  if (streakEl) streakEl.textContent = String(s.streak);
+  if (streakEl) streakEl.textContent = String(globalStreak);
   const xpEl = document.getElementById('stat-xp');
-  if (xpEl) xpEl.textContent = String(s.xp);
+  if (xpEl) xpEl.textContent = String(todayXp);
+
+  const streakMob = document.getElementById('stat-streak-m');
+  if (streakMob) streakMob.textContent = String(globalStreak);
+  const xpMob = document.getElementById('stat-xp-m');
+  if (xpMob) xpMob.textContent = String(todayXp);
+
   const badge = document.getElementById('tab-quiz-badge');
   if (badge) {
     badge.textContent = s.mistakes > 99 ? '99+' : String(s.mistakes);
     badge.hidden = s.mistakes === 0;
   }
+
+  const pop = document.getElementById('xp-popover');
+  if (pop && !pop.hidden) renderXpPopover();
 }
 onSave(updateStats);
 subscribeWb(updateStats);
 
-// -------------------- 路由渲染 --------------------
+// -------------------- 路由渲染（支持按需懒加载科目数据） --------------------
 function isImmersive(route, param) {
   if (getSubject().isWrongbook) return false;
   if (route === 'chapters' && param) return true;
@@ -266,11 +415,13 @@ function tabGroup(route) {
 
 let prevHash = '';
 
-function renderRoute() {
+async function renderRoute() {
+  const mySeq = ++renderSeq;
   stopLabTimer();
   stopQuizTimer();
   cleanupWrongbook();
-  closeSubjectMenu();
+  closeSubjectMenu(false);
+  closeXpPopover();
   SUBJECTS.forEach(s => s.visual?.stopSimAnim?.());
 
   const subj = getSubject();
@@ -297,6 +448,24 @@ function renderRoute() {
 
   const main = document.getElementById('main-content');
   main.onclick = null;
+
+  if (!subj.loaded && !subj.isWrongbook) {
+    main.innerHTML = `<div class="loading-shell"><div class="loading-spinner" aria-hidden="true"></div><span>正在载入「${escapeHtml(subj.name)}」题库…</span></div>`;
+    try {
+      await ensureSubjectLoaded(subj.id);
+    } catch (_) {
+      if (mySeq !== renderSeq) return;
+      main.innerHTML = `
+        <div class="loading-shell">
+          <p style="color:var(--ink);font-size:0.96rem;margin:0;">加载「${escapeHtml(subj.name)}」题库失败，请检查网络后重试</p>
+          <button type="button" class="duo-btn duo-accent btn-sm" id="retry-subj-load">重新加载</button>
+        </div>`;
+      main.querySelector('#retry-subj-load')?.addEventListener('click', () => { renderRoute(); });
+      return;
+    }
+    if (mySeq !== renderSeq) return;
+    searchIndex = buildSearchIndex(subj);
+  }
 
   if (subj.isWrongbook) {
     if (route === 'toolbox') {
@@ -380,7 +549,14 @@ function initSearch() {
     };
   };
 
-  const open = () => {
+  const open = async () => {
+    const subj = getSubject();
+    if (!subj.loaded && !subj.isWrongbook) {
+      await ensureSubjectLoaded(subj.id);
+      searchIndex = buildSearchIndex(subj);
+    }
+    closeSubjectMenu(false);
+    closeXpPopover();
     modal.hidden = false;
     input.value = '';
     renderResults('');
@@ -414,9 +590,10 @@ function initSearch() {
 }
 
 // -------------------- 启动 --------------------
-function init() {
+async function init() {
   applyTheme();
   initSubjectMenu();
+  initXpPopover();
   syncSubjectChrome();
   initSearch();
 
@@ -432,8 +609,8 @@ function init() {
   });
 
   document.getElementById('theme-toggle-btn')?.addEventListener('click', toggleTheme);
-  window.addEventListener('hashchange', renderRoute);
-  renderRoute();
+  window.addEventListener('hashchange', () => { renderRoute(); });
+  await renderRoute();
 }
 
 init();

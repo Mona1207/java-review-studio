@@ -1,17 +1,28 @@
 // ============================================================================
-// view-practice.js — 三科通用清爽 4 卡练习场 + 章节/实验/篇目×题型双维刷题 / 错题 / 模考 / 闪卡
+// view-practice.js — 统一四科练习场（分段控件 + 筛选底部抽屉 + 6/10列固定答题卡 + 键盘快捷键 + 模考二次确认）
 // ============================================================================
 import {
   getSubject, getSubjState, save,
   qStatus, answerQuestion, resetQuestion, recordResult,
-  mistakeQuestions, dueCards, rateCard, cardBox,
+  mistakeQuestions, dueCards, rateCard, cardBox, showConfirmModal,
   showToast, escapeHtml, highlightContent, norm, shuffle, navigate, hashOf, ring
 } from './core.js';
-import { mascotSvg, speech } from './mascot.js';
+import { mascotSvg } from './mascot.js';
 
-const bank = { subjId: '', group: 'all', filter: 'all', pos: 0 };
+const bank = { subjId: '', group: 'all', filter: 'all', pos: 0, hubTab: 'free' };
 let mockTimer = null;
-export function stopQuizTimer() { if (mockTimer) { clearInterval(mockTimer); mockTimer = null; } }
+let quizKeyCleanup = null;
+
+export function stopQuizTimer() {
+  if (mockTimer) { clearInterval(mockTimer); mockTimer = null; }
+  if (quizKeyCleanup) { quizKeyCleanup(); quizKeyCleanup = null; }
+}
+
+function bindQuizKeys(handler) {
+  if (quizKeyCleanup) { quizKeyCleanup(); quizKeyCleanup = null; }
+  document.addEventListener('keydown', handler);
+  quizKeyCleanup = () => document.removeEventListener('keydown', handler);
+}
 
 function ensureBankSubj(subj) {
   if (bank.subjId !== subj.id) {
@@ -19,6 +30,7 @@ function ensureBankSubj(subj) {
     bank.group = 'all';
     bank.filter = 'all';
     bank.pos = 0;
+    bank.hubTab = 'free';
   }
 }
 
@@ -28,7 +40,7 @@ function getGroupMeta(subj) {
       tabLabel: '按实验',
       allLabel: '全部 12 实验',
       options: [
-        ['all', '全部 12 个实验', '全部'],
+        ['all', '全部 12 个实验', '全部实验'],
         ...subj.allSections.map(s => [s.id, `${s.expNo} · ${s.shortLabel}`, s.expNo])
       ]
     };
@@ -38,7 +50,7 @@ function getGroupMeta(subj) {
       tabLabel: '按篇目',
       allLabel: '全部 6 大篇',
       options: [
-        ['all', '全部 6 大篇（全 19 章课后重点）', '全部'],
+        ['all', '全部 6 大篇（全 19 章课后重点）', '全部篇目'],
         ['第1篇', '第1篇 · 数理逻辑（第 1~5 章）', '第1篇'],
         ['第2篇', '第2篇 · 集合论（第 6~8 章）', '第2篇'],
         ['第3篇', '第3篇 · 代数结构（第 9~11 章）', '第3篇'],
@@ -52,7 +64,7 @@ function getGroupMeta(subj) {
     tabLabel: '按章节',
     allLabel: '全部章节',
     options: [
-      ['all', '全部章节（含实验拓展）', '全部'],
+      ['all', '全部章节（含实验拓展）', '全部章节'],
       ...subj.chapters.map((ch, i) => [String(i + 1), `第${i + 1}章 · ${ch.shortTitle}`, `第${i + 1}章`]),
       ['exp', '实验拓展 · 高频编程题', '实验拓展']
     ]
@@ -107,59 +119,267 @@ export function jumpToQuestion(id) {
 }
 
 // ============================================================================
-// 练习场入口（#quiz 无参数）—— 清爽 4 大卡片
+// 练习场入口（#quiz 无参数）—— 统一分段控件 + 底部筛选抽屉 + 6/10 列答题卡
 // ============================================================================
 export function renderPracticeHub(main) {
   stopQuizTimer();
   const subj = getSubject();
   const st = getSubjState();
-  const ok = subj.quiz.filter(q => qStatus(q) === 'ok').length;
-  const mis = Object.keys(st.mistakes).length;
-  const due = dueCards().length;
-  const lastMock = (st.mockHist || [])[0];
+  const gm = getGroupMeta(subj);
+  let drawerOpen = false;
+  let drawerTab = 'group';
 
-  main.innerHTML = `
-  <div class="view-fade hub-wrap">
-    ${speech('happy', `${subj.mascotName}练习场`, `<p>${escapeHtml(subj.name)}共收录 ${subj.quiz.length} 道精选题与 ${subj.flashcards.length} 张闪卡，每次专心练一件事！</p>`, 'compact', subj.id)}
+  const statusFilters = subj.quizFilters.filter(([k]) => ['all', 'todo', 'bad'].includes(k));
+  const typeFilters = subj.quizFilters.filter(([k]) => !['all', 'todo', 'bad'].includes(k));
 
-    <div class="practice-cards">
-      <a class="p-card p-blue" href="#quiz:bank" data-enter>
-        <span class="p-ico">🎯</span>
-        <span class="p-mid">
-          <strong>专项题库刷题</strong>
-          <small>${escapeHtml(subj.practiceSubtitle)}</small>
-        </span>
-        <span class="p-pill">${ok}/${subj.quiz.length}</span>
-      </a>
+  const drawHub = () => {
+    const okCount = subj.quiz.filter(q => qStatus(q) === 'ok').length;
+    const misList = mistakeQuestions();
+    const mis = misList.length;
+    const due = dueCards().length;
+    const lastMock = (st.mockHist || [])[0];
+    const hist = st.mockHist || [];
 
-      <a class="p-card p-coral" href="#quiz:review" data-enter>
-        <span class="p-ico">🩹</span>
-        <span class="p-mid">
-          <strong>错题急救站</strong>
-          <small>做错自动收录，同一题连续答对 2 次才清零</small>
-        </span>
-        <span class="p-pill ${mis ? 'hot' : ''}">${mis ? `${mis} 题` : '已清空'}</span>
-      </a>
+    const filtered = subj.quiz.filter(q => matchGroup(q, bank.group, subj) && matchType(q, bank.filter));
+    const grpEntry = gm.options.find(c => c[0] === bank.group);
+    const grpShort = grpEntry ? (grpEntry[2] || grpEntry[1]) : '全部';
+    const fLabel = subj.quizFilters.find(f => f[0] === bank.filter)?.[1] || '全部题型';
+    const hasFilter = bank.group !== 'all' || bank.filter !== 'all';
 
-      <a class="p-card p-gold" href="#quiz:mock" data-enter>
-        <span class="p-ico">⏱️</span>
-        <span class="p-mid">
-          <strong>30 分钟模拟考</strong>
-          <small>${lastMock ? `上次成绩 ${lastMock.s}/${lastMock.t} · 含薄弱环节诊断` : `随机抽取 ${subj.mockCount} 题限时测 · 刷新不断计时`}</small>
-        </span>
-        <span class="p-pill">${subj.mockCount} 题</span>
-      </a>
+    let bodyHtml = '';
+    if (bank.hubTab === 'free') {
+      bodyHtml = `
+        <section class="wb-card">
+          <div class="wb-card-head" style="margin-bottom:12px;">
+            <div>
+              <strong>专项题库答题卡</strong>
+              <div class="wb-muted" style="font-size:0.78rem;margin-top:2px;">已答对 ${okCount}/${subj.quiz.length} 题 · 点击任意题号直达作答</div>
+            </div>
+            ${filtered.length
+              ? `<button type="button" class="duo-btn duo-accent btn-sm" id="ph-start-bank">开始刷题 →</button>`
+              : `<button type="button" class="duo-btn duo-ghost btn-sm" id="ph-reset-filter">重置筛选</button>`}
+          </div>
 
-      <a class="p-card p-green" href="#quiz:flash" data-enter>
-        <span class="p-ico">🃏</span>
-        <span class="p-mid">
-          <strong>间隔记忆闪卡</strong>
-          <small>${subj.flashcards.length} 张高频结论 · 1 / 2 / 4 / 7 天抗遗忘曲线</small>
-        </span>
-        <span class="p-pill ${due ? 'hot' : ''}">${due ? `${due} 到期` : '已完成'}</span>
-      </a>
-    </div>
-  </div>`;
+          <div class="active-filter-bar" style="margin-bottom:12px;">
+            <div class="af-tags">
+              <span class="af-chip ${bank.group !== 'all' ? 'is-accent' : ''}">${escapeHtml(grpShort)}</span>
+              <span class="af-chip ${bank.filter !== 'all' ? 'is-accent' : ''}">${escapeHtml(bank.filter === 'all' ? '全部题型与状态' : fLabel)}</span>
+            </div>
+            <div class="wb-btn-row">
+              ${hasFilter ? '<button type="button" class="mini-pill-btn" id="ph-clear-filter">清空</button>' : ''}
+              <button type="button" class="mini-pill-btn ${hasFilter ? 'on' : ''}" id="ph-open-drawer">筛选 ▾</button>
+            </div>
+          </div>
+
+          <div class="qgrid-legend" style="margin-bottom:10px;">
+            <span><i class="ql-dot ok"></i>已做对</span>
+            <span><i class="ql-dot bad"></i>做错过</span>
+            <span><i class="ql-dot"></i>未作答</span>
+            <b class="ql-cnt">共 ${filtered.length} 题</b>
+          </div>
+
+          ${filtered.length ? `
+            <div class="qgrid-v3">
+              ${filtered.map((q, i) => {
+                const s = qStatus(q);
+                return `<button type="button" class="qcell ${s || ''} ${i === bank.pos ? 'cur' : ''}" data-ph-go="${i}" aria-label="第 ${i + 1} 题">${i + 1}</button>`;
+              }).join('')}
+            </div>` : `
+            <div style="text-align:center;padding:24px 8px;">
+              <p class="wb-muted" style="margin-bottom:10px;">当前筛选条件下暂无题目</p>
+              <button type="button" class="duo-btn duo-accent btn-sm" id="ph-reset-empty">查看全部 ${subj.quiz.length} 题</button>
+            </div>`}
+        </section>`;
+    } else if (bank.hubTab === 'mistakes') {
+      bodyHtml = `
+        <section class="next-hero-card ${mis ? '' : 'is-fresh'}">
+          <div class="nh-left">
+            <div class="nh-mascot">${mascotSvg(mis ? 'alert' : 'celebrate', 56, subj.id)}</div>
+            <div class="nh-body">
+              <span class="nh-kicker">🩹 错题急救站 · 连对 2 次自动清零</span>
+              <h2 class="nh-title">${mis ? `当前有 ${mis} 道错题等你消灭` : '错题急救站已全部清零！'}</h2>
+              <p class="nh-sub">${mis ? '系统会自动循环出现薄弱题，连续答对 2 次才会移出错题站。' : '目前没有残留错题，去刷一套模拟自测巩固一下吧！'}</p>
+            </div>
+          </div>
+          ${mis
+            ? `<a class="duo-btn duo-coral btn-sm nh-cta" href="#quiz:review" data-enter>消灭 ${mis} 题 →</a>`
+            : `<button type="button" class="duo-btn duo-accent btn-sm nh-cta" data-switch-htab="mock">去模拟自测 →</button>`}
+        </section>
+        ${mis ? `
+          <section class="wb-card">
+            <div class="wb-card-head"><strong>待攻克错题预览（共 ${mis} 题）</strong></div>
+            <div class="card-stack">
+              ${misList.slice(0, 8).map((q) => `
+                <button type="button" class="camp-card" data-jump-qid="${escapeHtml(q.id)}">
+                  <span class="cc-badge">${escapeHtml(subj.quizTypes[q.type] || q.type)}</span>
+                  <span class="cc-mid">
+                    <b>${escapeHtml(q.q.slice(0, 38))}${q.q.length > 38 ? '…' : ''}</b>
+                    <small>${escapeHtml(qGroupTag(q))} · 已连对 ${st.mistakes[q.id] || 0}/2 次</small>
+                  </span>
+                  <span class="cc-right">去练 ›</span>
+                </button>`).join('')}
+            </div>
+          </section>` : ''}`;
+    } else if (bank.hubTab === 'mock') {
+      const hasTf = subj.quiz.some(q => q.type === 'tf');
+      bodyHtml = `
+        <section class="wb-card">
+          <div class="wb-card-head" style="margin-bottom:10px;">
+            <div>
+              <h2 style="font-size:1.1rem;margin:0 0 6px;">⏱ 30 分钟全真模拟自测</h2>
+              <div class="wb-exam-meta">
+                <span class="tag tag-soft">${subj.mockCount} 题</span>
+                <span class="tag tag-blue">30 分钟</span>
+                <span class="tag ${lastMock ? 'tag-green' : 'tag-soft'}">${lastMock ? `上次 ${lastMock.s}/${lastMock.t}` : '尚未测试'}</span>
+              </div>
+            </div>
+            ${mascotSvg('cool', 56, subj.id)}
+          </div>
+          <p class="wb-muted" style="font-size:0.88rem;margin-bottom:16px;">
+            ${hasTf ? `随机抽取 ${subj.mockCount} 道判断 + 单选真题` : `随机抽取 ${subj.mockCount} 道课后重点单选题`}，刷新不断计时，交卷后自动诊断薄弱章节并将错题送入急救站。
+          </p>
+          ${hist.length ? `<div class="hist-strip" style="margin-bottom:14px;"><span>最近成绩</span>${hist.map(h => `<b>${h.s}/${h.t}</b>`).join('')}</div>` : ''}
+          <button type="button" class="duo-btn duo-accent btn-block" id="ph-start-mock">开始模拟自测 →</button>
+        </section>`;
+    } else {
+      const b = [0, 0, 0, 0, 0];
+      subj.flashcards.forEach((_, i) => { b[cardBox(i)]++; });
+      bodyHtml = `
+        <section class="wb-card">
+          <div class="wb-card-head" style="margin-bottom:10px;">
+            <div>
+              <h2 style="font-size:1.1rem;margin:0 0 6px;">🃏 间隔记忆闪卡</h2>
+              <div class="wb-exam-meta">
+                <span class="tag tag-soft">共 ${subj.flashcards.length} 张</span>
+                <span class="tag ${due ? 'tag-red' : 'tag-green'}">${due ? `${due} 张今日到期` : '今日已完成'}</span>
+              </div>
+            </div>
+            ${mascotSvg('happy', 56, subj.id)}
+          </div>
+          <p class="wb-muted" style="font-size:0.86rem;margin-bottom:12px;">莱特纳 1 / 2 / 4 / 7 天抗遗忘曲线，考前每天 5 分钟刷完高频红线。</p>
+          <div class="box-bars" style="margin-bottom:16px;">
+            ${['新', '1天', '2天', '4天', '7天'].map((l, i) => `<div><i style="height:${Math.max(6, (b[i] / Math.max(1, subj.flashcards.length)) * 56)}px"></i><b>${b[i]}</b><small>${l}</small></div>`).join('')}
+          </div>
+          <a class="duo-btn duo-accent btn-block" href="#quiz:flash" data-enter>${due ? `复习到期的 ${due} 张闪卡 →` : `重温全部 ${subj.flashcards.length} 张闪卡 →`}</a>
+        </section>`;
+    }
+
+    let drawerBody = '';
+    if (drawerTab === 'group') {
+      drawerBody = `<div class="fl-list">
+        ${gm.options.map(([k, l]) => {
+          const cnt = subj.quiz.filter(x => matchGroup(x, k, subj) && matchType(x, bank.filter)).length;
+          const active = bank.group === k;
+          return `<button type="button" class="fl-row ${active ? 'active' : ''} ${cnt === 0 ? 'zero' : ''}" data-dgrp="${escapeHtml(k)}">
+            <span class="fl-name">${escapeHtml(l)}</span>
+            <span class="fl-meta"><b>${cnt} 题</b>${active ? '<i class="fl-chk">✓</i>' : ''}</span>
+          </button>`;
+        }).join('')}
+      </div>`;
+    } else {
+      drawerBody = `
+        <div class="ft-block">
+          <div class="filter-sec-label">刷题状态</div>
+          <div class="ft-status-grid">
+            ${statusFilters.map(([k, l]) => {
+              const cnt = subj.quiz.filter(x => matchGroup(x, bank.group, subj) && matchType(x, k)).length;
+              return `<button type="button" class="ft-card ${bank.filter === k ? 'active' : ''} ${cnt === 0 ? 'zero' : ''}" data-df="${escapeHtml(k)}">
+                <span>${escapeHtml(l)}</span><b>${cnt}</b>
+              </button>`;
+            }).join('')}
+          </div>
+        </div>
+        <div class="ft-block">
+          <div class="filter-sec-label">选择题型（${escapeHtml(grpShort)}）</div>
+          <div class="ft-type-grid">
+            ${typeFilters.map(([k, l]) => {
+              const cnt = subj.quiz.filter(x => matchGroup(x, bank.group, subj) && matchType(x, k)).length;
+              return `<button type="button" class="ft-card ${bank.filter === k ? 'active' : ''} ${cnt === 0 ? 'zero' : ''}" data-df="${escapeHtml(k)}">
+                <span>${escapeHtml(l)}</span><b>${cnt} 题</b>
+              </button>`;
+            }).join('')}
+          </div>
+        </div>`;
+    }
+
+    main.innerHTML = `
+      <div class="view-fade hub-wrap">
+        <nav class="seg-control" role="tablist" aria-label="练习模式">
+          <button type="button" class="seg-btn ${bank.hubTab === 'free' ? 'active' : ''}" role="tab" aria-selected="${bank.hubTab === 'free'}" data-htab="free">📝 自由刷题</button>
+          <button type="button" class="seg-btn ${bank.hubTab === 'mistakes' ? 'active' : ''}" role="tab" aria-selected="${bank.hubTab === 'mistakes'}" data-htab="mistakes">
+            🎯 错题强化 ${mis ? `<span class="seg-badge">${mis}</span>` : ''}
+          </button>
+          <button type="button" class="seg-btn ${bank.hubTab === 'mock' ? 'active' : ''}" role="tab" aria-selected="${bank.hubTab === 'mock'}" data-htab="mock">⏱ 模拟自测</button>
+          <button type="button" class="seg-btn ${bank.hubTab === 'flash' ? 'active' : ''}" role="tab" aria-selected="${bank.hubTab === 'flash'}" data-htab="flash">
+            🃏 闪卡 ${due ? `<span class="seg-badge" style="background:var(--gold-lip)">${due}</span>` : ''}
+          </button>
+        </nav>
+
+        ${bodyHtml}
+
+        <!-- 筛选底部抽屉 -->
+        <div class="ov-backdrop" id="ph-drawer" ${drawerOpen ? '' : 'hidden'} role="dialog" aria-modal="true" aria-label="筛选题目">
+          <div class="ov-sheet qsheet-clean">
+            <div class="ov-head">
+              <div>
+                <div class="ov-kicker">${escapeHtml(subj.name)} · 共 ${subj.quiz.length} 题</div>
+                <h3>筛选题目条件</h3>
+              </div>
+              <button type="button" class="icon-circle" data-close-drawer aria-label="关闭筛选">✕</button>
+            </div>
+            <div class="qsheet-tabs">
+              <div class="sim-seg">
+                <button type="button" class="sim-seg-btn ${drawerTab === 'group' ? 'active' : ''}" data-dtab="group">${escapeHtml(gm.tabLabel)}${bank.group !== 'all' ? ' · 已选' : ''}</button>
+                <button type="button" class="sim-seg-btn ${drawerTab === 'type' ? 'active' : ''}" data-dtab="type">题型与状态${bank.filter !== 'all' ? ' · 已选' : ''}</button>
+              </div>
+            </div>
+            <div class="ov-body">${drawerBody}</div>
+            <div class="qsheet-foot">
+              ${hasFilter ? '<button type="button" class="duo-btn duo-ghost btn-sm" data-dreset>重置</button>' : ''}
+              <button type="button" class="duo-btn duo-accent btn-sm flex1" data-close-drawer>查看命中 ${filtered.length} 题</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+
+    main.querySelectorAll('[data-htab]').forEach(b => {
+      b.onclick = () => { bank.hubTab = b.dataset.htab; drawerOpen = false; drawHub(); };
+    });
+    main.querySelectorAll('[data-switch-htab]').forEach(b => {
+      b.onclick = () => { bank.hubTab = b.dataset.switchHtab; drawHub(); };
+    });
+    main.querySelector('#ph-open-drawer')?.addEventListener('click', () => { drawerOpen = true; drawHub(); });
+    main.querySelectorAll('[data-close-drawer]').forEach(b => { b.onclick = () => { drawerOpen = false; drawHub(); }; });
+    main.querySelector('#ph-drawer')?.addEventListener('click', (e) => { if (e.target.id === 'ph-drawer') { drawerOpen = false; drawHub(); } });
+    main.querySelectorAll('[data-dtab]').forEach(b => { b.onclick = () => { drawerTab = b.dataset.dtab; drawHub(); }; });
+    main.querySelectorAll('[data-dgrp]').forEach(b => { b.onclick = () => { bank.group = b.dataset.dgrp; bank.pos = 0; drawHub(); }; });
+    main.querySelectorAll('[data-df]').forEach(b => { b.onclick = () => { bank.filter = b.dataset.df; bank.pos = 0; drawHub(); }; });
+
+    const resetF = () => { bank.group = 'all'; bank.filter = 'all'; bank.pos = 0; drawHub(); };
+    main.querySelector('[data-dreset]')?.addEventListener('click', resetF);
+    main.querySelector('#ph-clear-filter')?.addEventListener('click', resetF);
+    main.querySelector('#ph-reset-filter')?.addEventListener('click', resetF);
+    main.querySelector('#ph-reset-empty')?.addEventListener('click', resetF);
+
+    main.querySelector('#ph-start-bank')?.addEventListener('click', () => { navigate('quiz', 'bank'); });
+    main.querySelectorAll('[data-ph-go]').forEach(b => {
+      b.onclick = () => { bank.pos = Number(b.dataset.phGo); navigate('quiz', 'bank'); };
+    });
+    main.querySelectorAll('[data-jump-qid]').forEach(b => {
+      b.onclick = () => jumpToQuestion(b.dataset.jumpQid);
+    });
+    main.querySelector('#ph-start-mock')?.addEventListener('click', async () => {
+      const ok = await showConfirmModal({
+        title: `开始「${subj.name}」30 分钟模拟自测？`,
+        desc: `将随机抽取 ${subj.mockCount} 题并启动 30 分钟倒计时，交卷后自动生成薄弱诊断报告。`,
+        confirmText: '立即开始考试',
+        cancelText: '再准备一下'
+      });
+      if (ok) navigate('quiz', 'mock');
+    });
+  };
+
+  drawHub();
 }
 
 export function renderQuiz(main, param) {
@@ -179,7 +399,7 @@ export function renderQuiz(main, param) {
 }
 
 // ============================================================================
-// 单题核心渲染器（供题库与错题重练复用）
+// 单题核心渲染器（供题库与错题重练复用，支持快捷键 1–5 编号与 ARIA 状态）
 // ============================================================================
 function visualExplainHtml(q, show) {
   if (!show || !q.explainDiagram) return '';
@@ -200,14 +420,16 @@ function renderQuestionBody(q, st, subj) {
     return head
       + `<h2 class="slide-q">${escapeHtml(q.q)}</h2>`
       + (q.code ? `<div class="code-card"><pre class="cc-body"><code>${hl(q.code)}</code></pre></div>` : '')
-      + `<div class="duo-choices ${q.type}">
-          ${choices.map(([v, l]) => {
+      + `<div class="duo-choices ${q.type}" role="radiogroup" aria-label="作答选项">
+          ${choices.map(([v, l], idx) => {
             let cls = '';
+            let ariaState = '';
             if (st.done) {
-              if (v === q.answer) cls = 'correct';
-              else if (v === st.chosen) cls = 'wrong';
+              if (v === q.answer) { cls = 'correct'; ariaState = '（正确答案）'; }
+              else if (v === st.chosen) { cls = 'wrong'; ariaState = '（已选，错误）'; }
             }
-            return `<button type="button" class="duo-choice ${cls}" data-v="${v}" ${st.done ? 'disabled' : ''}>${escapeHtml(l)}</button>`;
+            const pressed = st.done && v === st.chosen;
+            return `<button type="button" class="duo-choice ${cls}" data-v="${v}" data-kidx="${idx + 1}" aria-pressed="${pressed}" aria-label="选项 ${idx + 1}：${escapeHtml(l)}${ariaState}" ${st.done ? 'disabled' : ''}>${escapeHtml(l)}</button>`;
           }).join('')}
         </div>`
       + diag;
@@ -239,7 +461,6 @@ function renderQuestionBody(q, st, subj) {
       + diag;
   }
 
-  // read / short / think / code
   const isCode = q.type === 'code';
   return head
     + `<h2 class="slide-q">${escapeHtml(q.q)}</h2>`
@@ -251,7 +472,7 @@ function renderQuestionBody(q, st, subj) {
 }
 
 // ============================================================================
-// 全屏题库刷题（#quiz:bank —— 双维筛选）
+// 全屏题库刷题（#quiz:bank —— 双维筛选 + 快捷键 + 统一反馈动效）
 // ============================================================================
 function renderBank(main) {
   const subj = getSubject();
@@ -301,7 +522,7 @@ function renderBank(main) {
         <p class="lesson-goal">${escapeHtml(grpFull)} · ${escapeHtml(fLabel)}</p>
         <div class="empty-filter-btns">
           ${bank.filter !== 'all' ? '<button type="button" class="duo-btn duo-blue btn-sm" data-clear-type>看当前范围全部题型</button>' : ''}
-          <button type="button" class="duo-btn duo-green btn-sm" data-reset-filter>看全部 ${subj.quiz.length} 题</button>
+          <button type="button" class="duo-btn duo-accent btn-sm" data-reset-filter>看全部 ${subj.quiz.length} 题</button>
         </div>
       </div>`;
       footer = `<a class="duo-btn duo-ghost btn-block" href="#quiz" data-back="#quiz">返回练习场</a>`;
@@ -309,7 +530,7 @@ function renderBank(main) {
       stage = `<div class="lesson-stack">${renderQuestionBody(q, st, subj)}</div>`;
       if (st.done) {
         footer = `<div class="feedback-tray ${st.ok ? 'ok' : 'bad'}">
-          <div class="ft-head"><strong>${st.ok ? '✓ 回答正确 +5 XP' : '✗ 已记录到错题急救站'}</strong>
+          <div class="ft-head"><strong>${st.ok ? '✓ 回答正确！<span class="xp-float-badge">+5 XP</span>' : '✗ 已记录到错题急救站'}</strong>
             <button type="button" class="mini-pill-btn" data-redo>重做</button>
           </div>
           <p>${escapeHtml(q.explain || '对照上方参考答案巩固关键步骤。')}</p>
@@ -324,7 +545,7 @@ function renderBank(main) {
              <button type="button" class="duo-btn duo-green flex1" data-rate="1">意思全对！+5 XP</button>`
           : `<button type="button" class="duo-btn duo-ghost" data-step="-1" ${bank.pos === 0 ? 'disabled' : ''}>‹</button>
              <button type="button" class="duo-btn duo-ghost" data-show-fill>看答案</button>
-             <button type="button" class="duo-btn duo-green flex1" data-check-fill>核对填空</button>`;
+             <button type="button" class="duo-btn duo-accent flex1" data-check-fill>核对填空</button>`;
       } else if (q.type === 'read' || q.type === 'short' || q.type === 'think' || q.type === 'code') {
         footer = st.revealed
           ? `<button type="button" class="duo-btn duo-coral flex1" data-rate="0">没答全</button>
@@ -397,13 +618,14 @@ function renderBank(main) {
       <div class="immersive view-fade">
         <header class="im-top">
           <a href="#quiz" class="icon-circle" data-back="#quiz" aria-label="返回练习场">✕</a>
-          <div class="im-bar"><i style="width:${pct}%"></i></div>
+          <div class="im-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
           <button type="button" class="mini-pill-btn ${hasFilter ? 'on' : ''}" data-open-sheet>${escapeHtml(topLabel)} · ${ids.length ? `${bank.pos + 1}/${ids.length}` : '0'} ▾</button>
         </header>
         <div class="im-stage">${stage}</div>
+        <div class="kbd-hint-bar" aria-hidden="true"><span><kbd>1</kbd>–<kbd>5</kbd> 选答案</span><span><kbd>Enter</kbd> 提交 / 下一题</span><span><kbd>Esc</kbd> 返回</span></div>
         <footer class="im-foot ${st.done ? 'tray' : ''}">${footer}</footer>
 
-        <div class="ov-backdrop" id="q-sheet" ${sheetOpen ? '' : 'hidden'}>
+        <div class="ov-backdrop" id="q-sheet" ${sheetOpen ? '' : 'hidden'} role="dialog" aria-modal="true" aria-label="筛选与跳题">
           <div class="ov-sheet qsheet-clean">
             <div class="ov-head">
               <div>
@@ -422,12 +644,36 @@ function renderBank(main) {
             <div class="ov-body">${sheetBody}</div>
             <div class="qsheet-foot">
               ${hasFilter ? '<button type="button" class="duo-btn duo-ghost btn-sm" data-reset-filter>重置</button>' : ''}
-              <button type="button" class="duo-btn duo-green btn-sm flex1" data-close-sheet>${ids.length ? `开始刷这 ${ids.length} 题` : '关闭'}</button>
+              <button type="button" class="duo-btn duo-accent btn-sm flex1" data-close-sheet>${ids.length ? `开始刷这 ${ids.length} 题` : '关闭'}</button>
             </div>
           </div>
         </div>
       </div>`;
   };
+
+  bindQuizKeys((e) => {
+    if (document.getElementById('search-modal')?.hidden === false) return;
+    if (document.getElementById('confirm-modal')?.hidden === false) return;
+    const tag = document.activeElement?.tagName;
+    if (e.key === 'Escape') {
+      if (sheetOpen) { sheetOpen = false; draw(); }
+      else navigate('quiz');
+      return;
+    }
+    if (sheetOpen || tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.key === 'Enter') {
+      if (st.done && bank.pos < ids.length - 1) {
+        e.preventDefault();
+        bank.pos++; loadCurrent(); draw(); window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+      return;
+    }
+    const n = Number(e.key);
+    if (n >= 1 && n <= 5 && !st.done) {
+      const btn = main.querySelector(`.duo-choice[data-kidx="${n}"]`);
+      if (btn && !btn.disabled) btn.click();
+    }
+  });
 
   main.onclick = (e) => {
     const t = e.target;
@@ -510,18 +756,24 @@ function renderBank(main) {
 }
 
 // ============================================================================
-// 全屏错题急救站（#quiz:review —— 连续答对 2 次清零）
+// 全屏错题急救站（#quiz:review —— 连续答对 2 次清零 + 3格结算 + 快捷键）
 // ============================================================================
 function renderReview(main) {
   const subj = getSubject();
   const rootSt = getSubjState();
   const queue = mistakeQuestions().map(q => q.id);
   const total = queue.length;
+  const startTime = Date.now();
   let cleared = 0;
+  let attempts = 0;
+  let hits = 0;
+  let earnedXp = 0;
   let st = {};
 
   const draw = () => {
     if (!queue.length) {
+      const elapsedSec = Math.max(1, Math.round((Date.now() - startTime) / 1000));
+      const acc = attempts > 0 ? Math.round((hits / attempts) * 100) : 100;
       main.innerHTML = `
         <div class="immersive view-fade">
           <header class="im-top"><a href="#quiz" class="icon-circle" data-back="#quiz" aria-label="返回">✕</a><div class="im-bar"><i style="width:100%"></i></div></header>
@@ -529,8 +781,14 @@ function renderReview(main) {
             <div class="hero-mascot bounce">${mascotSvg('celebrate', 112, subj.id)}</div>
             <h1 class="cel-title">${total ? '本轮错题全部清零！' : '错题急救站是空的！'}</h1>
             <p class="cel-sub">${total ? `共清零 ${total} 题，每题都连续答对了 2 次，真稳！` : '做错的题会自动来这里，连对 2 次才能过关。'}</p>
+            ${total ? `
+              <div class="cel-stats">
+                <div class="cs-box gold"><b>+${earnedXp}</b><span>获得 XP</span></div>
+                <div class="cs-box green"><b>${acc}%</b><span>本轮正确率</span></div>
+                <div class="cs-box blue"><b>${fmt(elapsedSec)}</b><span>用时</span></div>
+              </div>` : ''}
           </div></div>
-          <footer class="im-foot"><a class="duo-btn duo-green btn-block" href="#quiz" data-back="#quiz">回到练习场</a></footer>
+          <footer class="im-foot"><a class="duo-btn duo-accent btn-block" href="#quiz" data-back="#quiz">回到练习场</a></footer>
         </div>`;
       return;
     }
@@ -543,7 +801,7 @@ function renderReview(main) {
     if (st.done) {
       const nowCleared = !(q.id in rootSt.mistakes);
       footer = `<div class="feedback-tray ${st.ok ? 'ok' : 'bad'}">
-        <div class="ft-head"><strong>${nowCleared ? '🎉 本题已清零！' : st.ok ? '✓ 再答对 1 次就清零！' : '✗ 连对归零，稍后再战'}</strong></div>
+        <div class="ft-head"><strong>${nowCleared ? '🎉 本题已清零！<span class="xp-float-badge">+5 XP</span>' : st.ok ? '✓ 再答对 1 次就清零！<span class="xp-float-badge">+5 XP</span>' : '✗ 连对归零，稍后再战'}</strong></div>
         <p>${escapeHtml(q.explain || '记住要点，下轮一举拿下！')}</p>
         <button type="button" class="duo-btn ${st.ok ? 'duo-green' : 'duo-coral'} btn-block" data-next-mis>下一题 ›</button>
       </div>`;
@@ -552,7 +810,7 @@ function renderReview(main) {
         ? `<button type="button" class="duo-btn duo-coral flex1" data-rate="0">没写准</button>
            <button type="button" class="duo-btn duo-green flex1" data-rate="1">意思全对</button>`
         : `<button type="button" class="duo-btn duo-ghost" data-show-fill>看答案</button>
-           <button type="button" class="duo-btn duo-green flex1" data-check-fill>核对填空</button>`;
+           <button type="button" class="duo-btn duo-accent flex1" data-check-fill>核对填空</button>`;
     } else if (q.type === 'read' || q.type === 'short' || q.type === 'think' || q.type === 'code') {
       footer = st.revealed
         ? `<button type="button" class="duo-btn duo-coral flex1" data-rate="0">没答对</button>
@@ -566,13 +824,29 @@ function renderReview(main) {
       <div class="immersive view-fade">
         <header class="im-top">
           <a href="#quiz" class="icon-circle" data-back="#quiz" aria-label="返回练习场">✕</a>
-          <div class="im-bar"><i style="width:${pct}%"></i></div>
+          <div class="im-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
           <span class="streak-pill">连对 ${streak}/2 ${'●'.repeat(streak)}${'○'.repeat(2 - streak)}</span>
         </header>
         <div class="im-stage"><div class="lesson-stack">${renderQuestionBody(q, st, subj)}</div></div>
+        <div class="kbd-hint-bar" aria-hidden="true"><span><kbd>1</kbd>–<kbd>5</kbd> 选答案</span><span><kbd>Enter</kbd> 继续</span><span><kbd>Esc</kbd> 返回</span></div>
         <footer class="im-foot ${st.done ? 'tray' : ''}">${footer}</footer>
       </div>`;
   };
+
+  bindQuizKeys((e) => {
+    const tag = document.activeElement?.tagName;
+    if (e.key === 'Escape') { navigate('quiz'); return; }
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.key === 'Enter' && st.done) {
+      e.preventDefault();
+      main.querySelector('[data-next-mis]')?.click();
+      return;
+    }
+    const n = Number(e.key);
+    if (n >= 1 && n <= 5 && !st.done) {
+      main.querySelector(`.duo-choice[data-kidx="${n}"]`)?.click();
+    }
+  });
 
   main.onclick = (e) => {
     const t = e.target;
@@ -591,6 +865,8 @@ function renderReview(main) {
     if (choice && !choice.disabled) {
       const chosen = q.type === 'tf' ? choice.dataset.v === 'true' : Number(choice.dataset.v);
       const ok = chosen === q.answer;
+      attempts++;
+      if (ok) { hits++; earnedXp += 5; }
       answerQuestion(q, ok, chosen);
       st = { done: true, ok, chosen };
       draw();
@@ -602,6 +878,8 @@ function renderReview(main) {
       const res = vals.map((v, i) => checkFillSlot(v, (q.blanks[i] || q.blanks[0]).answers, !codeStyle));
       const ok = res.every(Boolean);
       if (ok || codeStyle) {
+        attempts++;
+        if (ok) { hits++; earnedXp += 5; }
         answerQuestion(q, ok);
         st = { done: true, ok, fillVals: vals, fillRes: res };
       } else {
@@ -613,6 +891,7 @@ function renderReview(main) {
     if (t.closest('[data-show-fill]')) {
       if (isCodeFill(q)) {
         const vals = q.blanks.map(b => b.answers[0]);
+        attempts++;
         answerQuestion(q, false);
         st = { done: true, ok: false, fillVals: vals, fillRes: vals.map(() => true) };
       } else {
@@ -626,6 +905,8 @@ function renderReview(main) {
     const rate = t.closest('[data-rate]');
     if (rate) {
       const ok = rate.dataset.rate === '1';
+      attempts++;
+      if (ok) { hits++; earnedXp += 5; }
       answerQuestion(q, ok);
       st = { ...st, done: true, ok };
       draw();
@@ -738,7 +1019,7 @@ function renderMock(main) {
             <p class="lesson-goal">${hasTf ? `${subj.mockCount} 题判断 + 单选随机抽卷` : `${subj.mockCount} 道课后重点单选随机抽卷`}，交卷立刻诊断薄弱板块，错题自动进入急救站。</p>
             ${hist.length ? `<div class="hist-strip"><span>最近成绩</span>${hist.map(h => `<b>${h.s}/${h.t}</b>`).join('')}</div>` : ''}
           </div></div>
-          <footer class="im-foot"><button type="button" class="duo-btn duo-green btn-block" data-start>开始模考 ›</button></footer>
+          <footer class="im-foot"><button type="button" class="duo-btn duo-accent btn-block" data-start>开始模考 ›</button></footer>
         </div>`;
       main.querySelector('[data-start]').onclick = start;
       return;
@@ -756,7 +1037,7 @@ function renderMock(main) {
               <div class="ring-wrap">${ring(pct, 92, 9)}<div class="ring-tx">${m.score}<small>/${qs.length}</small></div></div>
               <div>
                 <h2>${pct >= 90 ? '稳拿高分！' : pct >= 60 ? '及格啦，还能更稳' : '先把薄弱板块补一补'}</h2>
-                <p>用时 ${fmt(m.used || 0)} · 正确率 ${pct}%</p>
+                <p>用时 ${fmt(m.used || 0)} · 正确率 ${pct}% · +${m.score * 5} XP</p>
               </div>
             </div>
             ${wrong.length ? `<div class="bite-card"><div class="sb-label">薄弱诊断（点一下直达闯关）</div><div class="weak-wrap">${weakLinks(wrong, subj)}</div></div>` : ''}
@@ -776,7 +1057,7 @@ function renderMock(main) {
           </div></div>
           <footer class="im-foot">
             <button type="button" class="duo-btn duo-ghost" data-again>再考一次</button>
-            ${wrong.length ? '<a class="duo-btn duo-green flex1" href="#quiz:review" data-replace>去错题急救站 ›</a>' : '<a class="duo-btn duo-green flex1" href="#quiz" data-back="#quiz">返回练习场</a>'}
+            ${wrong.length ? '<a class="duo-btn duo-accent flex1" href="#quiz:review" data-replace>再来一轮错题 ›</a>' : '<a class="duo-btn duo-accent flex1" href="#quiz" data-back="#quiz">返回练习场</a>'}
           </footer>
         </div>`;
       main.querySelector('[data-again]').onclick = () => { m = null; try { sessionStorage.removeItem(mockKey); } catch (_) { /* ignore */ } draw(); };
@@ -789,7 +1070,7 @@ function renderMock(main) {
           <a href="#quiz" class="icon-circle" data-back="#quiz" aria-label="暂停返回">✕</a>
           <span class="mock-clock" id="mock-time">--:--</span>
           <span class="im-count" id="mock-count">0/${qs.length}</span>
-          <button type="button" class="duo-btn duo-green btn-sm" data-submit>交卷</button>
+          <button type="button" class="duo-btn duo-accent btn-sm" data-submit>交卷</button>
         </header>
         <div class="im-stage"><div class="lesson-stack">
           ${qs.map((q, i) => {
@@ -802,7 +1083,7 @@ function renderMock(main) {
             </div>`;
           }).join('')}
         </div></div>
-        <footer class="im-foot"><button type="button" class="duo-btn duo-green btn-block" data-submit>全部答完 · 交卷</button></footer>
+        <footer class="im-foot"><button type="button" class="duo-btn duo-accent btn-block" data-submit>全部答完 · 交卷</button></footer>
       </div>`;
 
     const tick = () => {
@@ -815,7 +1096,7 @@ function renderMock(main) {
     tick(); count();
     mockTimer = setInterval(tick, 1000);
 
-    main.onclick = (e) => {
+    main.onclick = async (e) => {
       const b = e.target.closest('.duo-choice[data-v]');
       if (b) {
         const card = b.closest('.mock-q');
@@ -827,7 +1108,15 @@ function renderMock(main) {
       }
       if (e.target.closest('[data-submit]')) {
         const left = qs.length - Object.keys(m.answers).length;
-        if (left > 0 && !confirm(`还有 ${left} 题没选，确定交卷吗？`)) return;
+        if (left > 0) {
+          const ok = await showConfirmModal({
+            title: `还有 ${left} 题尚未作答`,
+            desc: '确定现在提前交卷吗？未作答题目将计为做错并自动收录进错题急救站。',
+            confirmText: '确认交卷',
+            cancelText: '继续答题'
+          });
+          if (!ok) return;
+        }
         submit(false);
       }
     };
@@ -868,7 +1157,7 @@ function renderFlash(main) {
           </div></div>
           <footer class="im-foot">
             <button type="button" class="duo-btn duo-ghost" data-all>再刷全部 ${cards.length} 张</button>
-            <a class="duo-btn duo-green flex1" href="#quiz" data-back="#quiz">回到练习场</a>
+            <a class="duo-btn duo-accent flex1" href="#quiz" data-back="#quiz">回到练习场</a>
           </footer>
         </div>`;
       return;
@@ -881,13 +1170,13 @@ function renderFlash(main) {
       <div class="immersive view-fade">
         <header class="im-top">
           <a href="#quiz" class="icon-circle" data-back="#quiz" aria-label="返回练习场">✕</a>
-          <div class="im-bar"><i style="width:${pct}%"></i></div>
+          <div class="im-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
           <span class="im-count">剩 ${queue.length}</span>
         </header>
         <div class="im-stage"><div class="lesson-center">
           <div class="fc-stars">熟练度 ${'★'.repeat(cardBox(i))}${'☆'.repeat(4 - cardBox(i))}</div>
           <button type="button" class="duo-flashcard ${flipped ? 'flipped' : ''}" data-flip>
-            <span class="tag tag-green">${escapeHtml(c.tag)}</span>
+            <span class="tag tag-accent">${escapeHtml(c.tag)}</span>
             ${flipped ? `<p class="dfc-a">${escapeHtml(c.a)}</p>` : `<p class="dfc-q">${escapeHtml(c.q)}</p><span class="dfc-hint">先在心里回忆，点卡片翻面</span>`}
           </button>
         </div></div>

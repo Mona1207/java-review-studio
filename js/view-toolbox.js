@@ -1,21 +1,14 @@
 // ============================================================================
-// view-toolbox.js — 百宝箱（自由切换四科 / 进度导出导入 / 专属工具 / 设置）
+// view-toolbox.js — 百宝箱（科目切换格 → 学习档案(含红心开关) → 专属工具 → 备份迁移 → 外观 → 危险操作）
 // ============================================================================
 import {
   SUBJECTS, rootState, getSubject, overallStats, totalGlobalXp,
   exportProgressJson, exportProgressCode, parseProgressBackup, applyProgressBackup,
   ring, copyText, showToast, escapeHtml, todayStr
 } from './core.js';
-import { mascotSvg } from './mascot.js';
+import { mascotSvg, subjectIconSvg } from './mascot.js';
 import { renderCheat } from './view-cheat.js';
 import { getWbStore, refillWbHearts, toggleWbUnlimitedHearts } from './wrongbook/storage.js';
-
-const SHORT_NAMES = {
-  java: 'Java全书',
-  javaReview: 'Java复习',
-  physics: '大物实验',
-  discrete: '离散数学'
-};
 
 function downloadJson(filename, content) {
   const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
@@ -34,150 +27,164 @@ export function renderToolbox(main, callbacks) {
   const s = overallStats(subj.id);
   const allXp = totalGlobalXp();
   const dark = rootState.theme === 'dark';
-  const simCount = subj.visual?.SIM_LIST?.length || 0;
+  const simCount = subj.visual?.SIM_LIST?.length || subj.totals?.sims || 0;
+  const cheatCount = subj.cheat?.cards?.length || subj.totals?.cheatCards || 0;
   const wb = subj.isWrongbook ? getWbStore() : null;
+  const isFresh = s.mastered === 0 && s.xp === 0;
 
   const toolsHtml = subj.isWrongbook ? `
       <a class="p-card p-green" href="#hub">
-        <span class="p-ico">🗺️</span>
+        <span class="p-ico" aria-hidden="true">🗺️</span>
         <span class="p-mid">
-          <strong>6 单元多邻国闯关</strong>
-          <small>33 道押题原题 + 33 变式巩固 · 词条拼装与错题复刷</small>
+          <strong>6 单元闯关</strong>
+          <small>33 道押题原题 + 33 变式 · 词条拼装与错题复刷</small>
         </span>
         <span class="p-pill">19 关</span>
       </a>
 
       <a class="p-card p-gold" href="#labs">
-        <span class="p-ico">📖</span>
+        <span class="p-ico" aria-hidden="true">📖</span>
         <span class="p-mid">
-          <strong>考前 30 秒速背红宝书</strong>
-          <small>TOP 3 避坑铁律 · 5 分简答 · 4 大编程题满分模板</small>
+          <strong>考前速背书</strong>
+          <small>TOP 3 铁律 · 5 分简答 · 4 大编程模板</small>
         </span>
         <span class="p-pill">速背</span>
       </a>
 
       <a class="p-card p-blue" href="#quiz">
-        <span class="p-ico">🎯</span>
+        <span class="p-ico" aria-hidden="true">🎯</span>
         <span class="p-mid">
-          <strong>刷题 / 错题强化 / 限时自测</strong>
-          <small>33 题答题卡 + 背题模式 + 4 套计时闭卷模拟卷</small>
+          <strong>练习与自测</strong>
+          <small>33 题答题卡 · 错题强化 · 4 套计时模拟卷</small>
         </span>
         <span class="p-pill">66 题</span>
       </a>
 
       <button type="button" class="p-card p-green" id="tb-search-btn">
-        <span class="p-ico">🔍</span>
+        <span class="p-ico" aria-hidden="true">🔍</span>
         <span class="p-mid">
-          <strong>全站 33 题考点速搜</strong>
-          <small>搜「${escapeHtml(subj.name)}」任意错题、大题代码或易错点</small>
+          <strong>考点速搜</strong>
+          <small>搜「Java复习」错题、大题代码或易错点</small>
         </span>
         <span class="p-pill">搜索</span>
       </button>
     ` : `
       <a class="p-card p-blue" href="#playground" data-enter>
-        <span class="p-ico">🧪</span>
+        <span class="p-ico" aria-hidden="true">🧪</span>
         <span class="p-mid">
-          <strong>互动可视化实验室</strong>
+          <strong>互动实验室</strong>
           <small>${escapeHtml(subj.playSubtitle)}</small>
         </span>
         <span class="p-pill">${simCount} 个</span>
       </a>
 
       <a class="p-card p-gold" href="#cheatsheet" data-enter>
-        <span class="p-ico">⚡</span>
+        <span class="p-ico" aria-hidden="true">⚡</span>
         <span class="p-mid">
-          <strong>考前 10 分钟急救卡</strong>
-          <small>${subj.cheat.cards.length} 张最高频必背红线 · 可打印另存 PDF</small>
+          <strong>考前急救卡</strong>
+          <small>${cheatCount} 张最高频必背红线 · 可打印另存 PDF</small>
         </span>
-        <span class="p-pill">${subj.cheat.cards.length} 卡</span>
+        <span class="p-pill">${cheatCount} 卡</span>
       </a>
 
       <button type="button" class="p-card p-green" id="tb-search-btn">
-        <span class="p-ico">🔍</span>
+        <span class="p-ico" aria-hidden="true">🔍</span>
         <span class="p-mid">
-          <strong>全站考点速搜</strong>
-          <small>搜「${escapeHtml(subj.name)}」任意知识点、公式代码或真题</small>
+          <strong>考点速搜</strong>
+          <small>搜「${escapeHtml(subj.shortName)}」知识点、代码公式或真题</small>
         </span>
         <span class="p-pill">搜索</span>
       </button>
     `;
 
-  const heartsCardHtml = subj.isWrongbook ? `
-    <section class="backup-card" aria-label="Java复习红心设置">
-      <div class="bk-head">
-        <strong>❤️ 闯关红心设置</strong>
-        <span class="tag ${wb.unlimitedHearts ? 'tag-green' : 'tag-red'}">${wb.unlimitedHearts ? '无限模式已开' : `${wb.hearts}/5 颗红心`}</span>
+  const heartsRowHtml = subj.isWrongbook ? `
+    <div class="profile-hearts-row">
+      <div class="phr-left">
+        <span>❤️ 闯关红心</span>
+        <span class="tag ${wb.unlimitedHearts ? 'tag-accent' : 'tag-red'}">${wb.unlimitedHearts ? '∞ 无限' : `${wb.hearts}/5 颗`}</span>
       </div>
-      <div class="wb-btn-row">
-        <button type="button" class="duo-btn duo-ghost btn-sm flex1" id="tb-wb-refill">免费补满 5 颗</button>
-        <button type="button" class="duo-btn ${wb.unlimitedHearts ? 'duo-green' : 'duo-blue'} btn-sm flex1" id="tb-wb-unlim">${wb.unlimitedHearts ? '∞ 无限模式已开' : '开启无限红心'}</button>
+      <div class="phr-right">
+        ${(!wb.unlimitedHearts && wb.hearts < 5) ? '<button type="button" class="mini-pill-btn" id="tb-wb-refill">补满 5 颗</button>' : ''}
+        <label class="toggle-switch" for="tb-wb-unlim">
+          <input type="checkbox" id="tb-wb-unlim" ${wb.unlimitedHearts ? 'checked' : ''} />
+          <span class="ts-track" aria-hidden="true"></span>
+          <span>无限红心</span>
+        </label>
       </div>
-    </section>
-  ` : '';
+    </div>` : '';
 
   main.innerHTML = `
   <div class="view-fade hub-wrap">
-    <!-- 1. 四科快捷切换条 -->
+    <!-- 1. 四科快捷切换格（统一内联 SVG 图标） -->
     <section class="subj-mini-box" aria-label="切换复习科目">
       <div class="sm-head">
-        <span>📚 切换科目（共 ${SUBJECTS.length} 科）</span>
-        <span class="tag tag-soft">${escapeHtml(subj.badge)}</span>
+        <span>切换复习科目（共 ${SUBJECTS.length} 科）</span>
+        <span class="tag tag-accent">${escapeHtml(subj.badge)}</span>
       </div>
       <div class="subj-mini-grid" role="radiogroup" aria-label="选择复习科目">
         ${SUBJECTS.map(item => {
           const active = item.id === subj.id;
           const st = overallStats(item.id);
-          const shortNm = SHORT_NAMES[item.id] || item.name;
           return `
             <button type="button" class="subj-pill ${active ? 'active' : ''}" data-switch-subj="${item.id}" role="radio" aria-checked="${active}" title="${escapeHtml(item.name)}：${escapeHtml(item.desc)}">
-              <span class="sp-top"><span class="sp-emo">${item.emoji}</span><b>${escapeHtml(shortNm)}</b></span>
+              <span class="sp-top"><span class="sp-emo" aria-hidden="true">${subjectIconSvg(item.id, 20)}</span><b>${escapeHtml(item.shortName)}</b></span>
               <span class="sp-sub">${st.pct}% · ⭐${st.xp}</span>
             </button>`;
         }).join('')}
       </div>
     </section>
 
-    <!-- 2. 当前科目复习档案 -->
-    <section class="profile-card">
-      <div class="ring-wrap">${ring(s.pct, 74, 8)}<div class="ring-tx">${s.pct}%</div></div>
-      <div class="pc-info">
-        <div class="pc-name">${escapeHtml(subj.name)}</div>
-        <div class="pc-nums">
-          <span>🔥 ${s.streak}天</span>
-          <span>⭐ ${s.xp} XP</span>
-          <span>👑 ${s.mastered}/${s.total}</span>
-          <span>🌐 总${allXp}</span>
+    <!-- 2. 当前科目学习档案（Java复习红心开关并入此处） -->
+    <section class="profile-card" aria-label="当前科目学习档案">
+      <div class="profile-top">
+        <div class="ring-wrap">${ring(s.pct, 74, 8)}<div class="ring-tx">${s.pct}%</div></div>
+        <div class="pc-info">
+          <div class="pc-name">${escapeHtml(subj.name)}</div>
+          <div class="pc-nums">
+            <span>👑 ${s.mastered}/${s.total} 已掌握</span>
+            <span>⭐ 本科 ${s.xp} XP</span>
+            <span>🌐 四科 ${allXp} XP</span>
+          </div>
         </div>
+        ${mascotSvg('happy', 48, subj.id)}
       </div>
-      ${mascotSvg('happy', 48, subj.id)}
+      ${isFresh ? `<div class="profile-zero-hint"><span>✨ 刚起步 · 从第 1 关开始点亮你的进度环</span><a href="#hub" style="color:inherit;font-weight:900;white-space:nowrap;">去第 1 关 ›</a></div>` : ''}
+      ${heartsRowHtml}
     </section>
 
-    <!-- 3. 当前科目百宝箱工具 -->
-    <div class="practice-cards">
+    <!-- 3. 本科专属工具 -->
+    <section class="practice-cards" aria-label="本科专属工具">
       ${toolsHtml}
-    </div>
+    </section>
 
-    ${heartsCardHtml}
-
-    <!-- 4. 学习进度自由导出与导入 -->
-    <section class="backup-card">
+    <!-- 4. 进度备份与迁移（兼容 SG3: 口令） -->
+    <section class="backup-card" aria-label="进度备份与迁移">
       <div class="bk-head">
         <strong>📦 进度备份与迁移</strong>
         <span class="tag tag-soft">含四科全部记录</span>
       </div>
       <div class="bk-actions">
-        <button type="button" class="duo-btn duo-green btn-sm" id="tb-export-file">📥 导出JSON</button>
+        <button type="button" class="duo-btn duo-accent btn-sm" id="tb-export-file">📥 导出JSON</button>
         <button type="button" class="duo-btn duo-blue btn-sm" id="tb-export-code">📋 复制口令</button>
         <button type="button" class="duo-btn duo-ghost btn-sm" id="tb-import-open">📤 导入恢复</button>
       </div>
     </section>
 
-    <!-- 5. 外观与重置设置 -->
-    <section class="settings-card">
+    <!-- 5. 外观与关于 -->
+    <section class="settings-card" aria-label="外观设置">
       <button type="button" class="set-row" id="tb-theme-btn">
         <span>${dark ? '☀️ 切换清爽日间模式' : '🌙 切换护眼深色模式'}</span>
         <b>${dark ? '深色' : '浅色'}</b>
       </button>
+      <div class="set-row" style="cursor:default;">
+        <span>拾光闯关馆 · 离线自托管字体 & 本地存储</span>
+        <b>v4.0</b>
+      </div>
+    </section>
+
+    <!-- 6. 危险操作（独立分组 + 自定义二次确认弹窗） -->
+    <section class="danger-zone-card" aria-label="危险操作">
+      <div class="dz-head">⚠️ 重置与清空（不可撤销，建议先备份）</div>
       <button type="button" class="set-row danger" id="tb-reset-cur-btn">
         <span>重置「${escapeHtml(subj.name)}」单科进度</span>
         <b>重置本课</b>
@@ -209,13 +216,12 @@ export function renderToolbox(main, callbacks) {
         <div id="bk-preview" class="backup-preview" hidden></div>
         <div class="bk-modal-foot">
           <button type="button" class="duo-btn duo-ghost" id="bk-cancel-btn">取消</button>
-          <button type="button" class="duo-btn duo-green flex1" id="bk-confirm-btn" disabled>确认导入并恢复进度</button>
+          <button type="button" class="duo-btn duo-accent flex1" id="bk-confirm-btn" disabled>确认导入并恢复进度</button>
         </div>
       </div>
     </div>
   </div>`;
 
-  // 科目切换
   main.querySelectorAll('[data-switch-subj]').forEach(btn => {
     btn.onclick = () => {
       const targetId = btn.dataset.switchSubj;
@@ -225,16 +231,22 @@ export function renderToolbox(main, callbacks) {
   });
 
   if (subj.isWrongbook) {
-    main.querySelector('#tb-wb-refill').onclick = () => {
-      refillWbHearts();
-      showToast('❤️ 红心已免费补满至 5 颗！');
-      renderToolbox(main, callbacks);
-    };
-    main.querySelector('#tb-wb-unlim').onclick = () => {
-      const on = toggleWbUnlimitedHearts();
-      showToast(on ? '∞ 已开启无限红心，安心冲刺！' : '已切回 5 颗红心挑战模式');
-      renderToolbox(main, callbacks);
-    };
+    const refillBtn = main.querySelector('#tb-wb-refill');
+    if (refillBtn) {
+      refillBtn.onclick = () => {
+        refillWbHearts();
+        showToast('❤️ 红心已免费补满至 5 颗！');
+        renderToolbox(main, callbacks);
+      };
+    }
+    const unlimInput = main.querySelector('#tb-wb-unlim');
+    if (unlimInput) {
+      unlimInput.onchange = () => {
+        const on = toggleWbUnlimitedHearts();
+        showToast(on ? '∞ 已开启无限红心，安心冲刺！' : '已切回 5 颗红心挑战模式');
+        renderToolbox(main, callbacks);
+      };
+    }
   }
 
   main.querySelector('#tb-search-btn').onclick = callbacks.openSearch;
@@ -242,7 +254,6 @@ export function renderToolbox(main, callbacks) {
   main.querySelector('#tb-reset-cur-btn').onclick = callbacks.resetCurrent;
   main.querySelector('#tb-reset-all-btn').onclick = callbacks.resetAll;
 
-  // 导出文件 / 复制口令
   main.querySelector('#tb-export-file').onclick = () => {
     const filename = `shiguang-progress-${todayStr()}.json`;
     downloadJson(filename, exportProgressJson());
@@ -252,7 +263,6 @@ export function renderToolbox(main, callbacks) {
     copyText(exportProgressCode(), '进度口令已复制（含四科全部记录）！');
   };
 
-  // 导入弹窗逻辑
   const modal = main.querySelector('#backup-modal');
   const ta = main.querySelector('#bk-textarea');
   const fileInp = main.querySelector('#bk-file-input');

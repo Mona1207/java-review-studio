@@ -1,6 +1,7 @@
 // ============================================================================
-// mascot.js — 三科原创卡通吉祥物 + 顶栏徽标 + 单元图标
-// ☕ 小咖（Java） · 🔺 小棱（大学物理实验） · 🦉 小离（离散数学）
+// mascot.js — 四科原创卡通吉祥物 + 统一内联 SVG 科目图标 + 单元图标
+// ☕ 小咖（Java 程序设计 · #58CC02） · 🦅 码小鹰（Java复习 · #00B8A9）
+// 🔺 小棱（大学物理实验 · #1CB0F6） · 🦉 小离（离散数学 · #5B6EE1）
 // ============================================================================
 import { getSubjectId } from './core.js';
 import { renderMascotSvg } from './wrongbook/mascot.js';
@@ -78,22 +79,15 @@ function discreteMascot(mood, size) {
     ? '<path d="M12 18l4 4M68 18l-4 4M40 7v4" stroke="#FFC800" stroke-width="3" stroke-linecap="round"/>' : '';
 
   return `<svg class="mascot" width="${size}" height="${size}" viewBox="0 0 80 80" fill="none" aria-hidden="true">
-    <!-- Owl Ears -->
     <path d="M20 26L17 14l12 7zM60 26l3-12-12 7z" fill="#5B6EE1" stroke="#4354C0" stroke-width="2.5" stroke-linejoin="round"/>
-    <!-- Body -->
     <rect x="16" y="20" width="48" height="48" rx="22" fill="#5B6EE1" stroke="#4354C0" stroke-width="3"/>
-    <!-- Cute Belly -->
     <ellipse cx="40" cy="56" rx="16" ry="11" fill="#EDF0FF"/>
     <text x="40" y="59.5" text-anchor="middle" fill="#4354C0" font-size="11" font-weight="900">∀∃</text>
-    <!-- Round Scholar Glasses -->
     <circle cx="29.5" cy="39" r="10.5" fill="#FFFFFF" stroke="#FFC800" stroke-width="2.8"/>
     <circle cx="50.5" cy="39" r="10.5" fill="#FFFFFF" stroke="#FFC800" stroke-width="2.8"/>
-    <line x1="40" y1="39" x2="40" y2="39" stroke="#FFC800" stroke-width="3"/>
     <path d="M39.5 38.5h1" stroke="#FFC800" stroke-width="3"/>
     ${pupils}
-    <!-- Beak -->
     <polygon points="40,44 36,49 44,49" fill="#FF9600" stroke="#D97E00" stroke-width="1.4" stroke-linejoin="round"/>
-    <!-- Rosy Cheeks -->
     <ellipse cx="21" cy="48" rx="3" ry="1.8" fill="#FF9EB5" opacity="0.8"/>
     <ellipse cx="59" cy="48" rx="3" ry="1.8" fill="#FF9EB5" opacity="0.8"/>
     ${extra}
@@ -110,39 +104,49 @@ export function mascotSvg(mood = 'happy', size = 76, subjId = getSubjectId()) {
   return javaMascot(mood, size);
 }
 
-export function brandIconSvg(subjId = getSubjectId()) {
+// 统一四科 SVG 图标（用于顶栏、下拉菜单、百宝箱切换格、XP 分布浮层，彻底替换系统 emoji）
+export function subjectIconSvg(subjId = getSubjectId(), size = 32) {
   if (subjId === 'javaReview') {
-    return `<svg viewBox="0 0 36 36" width="32" height="32" fill="none">
-      <rect width="36" height="36" rx="11" fill="#58CC02"/>
-      <circle cx="13" cy="16.5" r="5" fill="#FFFFFF" stroke="#1F2937" stroke-width="1.6"/>
-      <circle cx="23" cy="16.5" r="5" fill="#FFFFFF" stroke="#1F2937" stroke-width="1.6"/>
-      <circle cx="13.5" cy="16.5" r="2.2" fill="#1F2937"/>
-      <circle cx="22.5" cy="16.5" r="2.2" fill="#1F2937"/>
-      <path d="M15.5 22 L18 26 L20.5 22 Z" fill="#FFC800"/>
+    // 青绿雄鹰图标（与鹰版码小鹰一致）
+    return `<svg viewBox="0 0 36 36" width="${size}" height="${size}" fill="none" aria-hidden="true">
+      <rect width="36" height="36" rx="10" fill="#00B8A9"/>
+      <path d="M9 14.5 C9 10 13 8 18 8 L20.5 5.5 L21.5 8.5 L25 7.2 L23.5 10.5 C26 12 27 14.5 27 18 L24 22.5 L18 25.5 L12 22.5 Z" fill="#FFFFFF"/>
+      <path d="M11.5 14 L16.2 15.5 M24.5 14 L19.8 15.5" stroke="#007067" stroke-width="1.9" stroke-linecap="round"/>
+      <circle cx="14.2" cy="17.2" r="1.6" fill="#1E2D36"/>
+      <circle cx="21.8" cy="17.2" r="1.6" fill="#1E2D36"/>
+      <path d="M15.2 20.5 Q18 18.8 20.8 20.5 Q20 24.8 18 27 Q16 24.8 15.2 20.5 Z" fill="#FFC800" stroke="#D98B00" stroke-width="1" stroke-linejoin="round"/>
     </svg>`;
   }
   if (subjId === 'physics') {
-    return `<svg viewBox="0 0 36 36" width="32" height="32" fill="none">
-      <rect width="36" height="36" rx="11" fill="#1CB0F6"/>
+    // 蓝色三棱镜图标
+    return `<svg viewBox="0 0 36 36" width="${size}" height="${size}" fill="none" aria-hidden="true">
+      <rect width="36" height="36" rx="10" fill="#1CB0F6"/>
       <polygon points="18,7 28,27 8,27" fill="#FFFFFF"/>
       <path d="M4 20l7-2M25 18l7-2M26 21l6 2" stroke="#FFC800" stroke-width="2.2" stroke-linecap="round"/>
     </svg>`;
   }
   if (subjId === 'discrete') {
-    return `<svg viewBox="0 0 36 36" width="32" height="32" fill="none">
-      <rect width="36" height="36" rx="11" fill="#5B6EE1"/>
-      <circle cx="13" cy="17" r="4.8" fill="#FFF" stroke="#FFC800" stroke-width="1.8"/>
-      <circle cx="23" cy="17" r="4.8" fill="#FFF" stroke="#FFC800" stroke-width="1.8"/>
-      <circle cx="13" cy="17" r="1.8" fill="#22303A"/><circle cx="23" cy="17" r="1.8" fill="#22303A"/>
-      <polygon points="18,20 15.5,24 20.5,24" fill="#FF9600"/>
+    // 靛蓝猫头鹰图标
+    return `<svg viewBox="0 0 36 36" width="${size}" height="${size}" fill="none" aria-hidden="true">
+      <rect width="36" height="36" rx="10" fill="#5B6EE1"/>
+      <path d="M9 13 L8 8 L14 11 Z M27 13 L28 8 L22 11 Z" fill="#EDF0FF"/>
+      <circle cx="13" cy="17.5" r="4.6" fill="#FFF" stroke="#FFC800" stroke-width="1.8"/>
+      <circle cx="23" cy="17.5" r="4.6" fill="#FFF" stroke="#FFC800" stroke-width="1.8"/>
+      <circle cx="13" cy="17.5" r="1.8" fill="#22303A"/><circle cx="23" cy="17.5" r="1.8" fill="#22303A"/>
+      <polygon points="18,20.5 15.5,24.8 20.5,24.8" fill="#FF9600"/>
     </svg>`;
   }
-  return `<svg viewBox="0 0 36 36" width="32" height="32" fill="none">
-    <rect width="36" height="36" rx="11" fill="#58CC02"/>
+  // 绿色咖啡杯图标（Java 程序设计）
+  return `<svg viewBox="0 0 36 36" width="${size}" height="${size}" fill="none" aria-hidden="true">
+    <rect width="36" height="36" rx="10" fill="#58CC02"/>
     <path d="M9 15h14v7c0 4-3.1 7-7 7s-7-3-7-7v-7z" fill="#FFFFFF"/>
     <path d="M23 17.2h2.8a2.6 2.6 0 0 1 0 5.2H23" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
     <path d="M13.5 11.5c0-1.6 1.6-1.8 1.6-3.4M18 11.5c0-1.6 1.6-1.8 1.6-3.4" stroke="#FFC800" stroke-width="2.2" stroke-linecap="round"/>
   </svg>`;
+}
+
+export function brandIconSvg(subjId = getSubjectId()) {
+  return subjectIconSvg(subjId, 32);
 }
 
 export function speech(mood, label, html, tone = '', subjId = getSubjectId()) {
@@ -165,6 +169,14 @@ const ICONS = {
     '<path d="M12 3 4 7v5c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V7l-8-4z"/><path d="M12 8v4m0 4h.01"/>',
     '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/>',
     '<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>'
+  ],
+  javaReview: [
+    '<path d="M12 2 14.5 9.5 22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z"/>',
+    '<path d="M12 2 3 7v10l9 5 9-5V7l-9-5z"/><path d="M3 7l9 5 9-5M12 12v10"/>',
+    '<circle cx="12" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M12 7.5V12m0 0-6 4.5M12 12l6 4.5"/>',
+    '<path d="M12 3 4 7v5c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V7l-8-4z"/><path d="M12 8v4m0 4h.01"/>',
+    '<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>',
+    '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/>'
   ],
   physics: [
     '<path d="M4 4h16M12 4v11"/><circle cx="12" cy="18" r="3.5"/><path d="M7 14c1.5 1.5 3.2 2.2 5 2.2"/>',
